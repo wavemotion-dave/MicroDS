@@ -166,6 +166,7 @@ V1.0: 24-Aug-2024 by wavemotion-dave
 * Added tape STOP and REWIND options.
 * Fixed Save/Load state for > 20K configurations.
 * Cleanup across the board for the 1.0 release.
+* 1.0a hotfix for AlphaNumeric background (it's not black, it's a very dark green!)
 
 V0.9: 21-Aug-2024 by wavemotion-dave
 * Implemented all undocumented 6803 CPU opcodes.
