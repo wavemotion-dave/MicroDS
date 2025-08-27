@@ -403,12 +403,14 @@ ITCM_CODE void cpu_reg_write(int address, int data)
 
         case 0x0B:  // Compare High Byte
             Memory[0x08] &= ~TCSR_OCF;
-            cpu.compare = (uint16_t)data << 8;
+            cpu.compare &= 0x00FF;
+            cpu.compare |= (uint16_t)data << 8;
             Memory[address] = data;
             break;
 
         case 0x0C:  // Compare Low Byte
             Memory[0x08] &= ~TCSR_OCF;
+            cpu.compare &= 0xFF00;
             cpu.compare |= data;
             Memory[address] = data;
             break;
