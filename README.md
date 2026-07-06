@@ -11,6 +11,12 @@ where more capable machines were coming down in prices quickly. It's unknown how
 
 ![image](./png/splash.png)
 
+# Donations Welcome (but never required!)
+
+These hobby emulators have been a labor of love. An embarassing amount of development time has gone into it as I've strived to provide an enjoyable retro experience on the DS handheld. It's free to use and always will be, however if you feel inclined to buy me a virtual coffee for the effort, that would be beyond amazing!
+
+[<img src="https://github.com/user-attachments/assets/ab67686c-2168-46a3-b39f-77b5f5fef5d0">](https://ko-fi.com/wavemotiondave)
+
 Features :
 -----------------------
 * Tandy MicroColor Computer MC-10 emulation with solid MC6803 CPU core.
