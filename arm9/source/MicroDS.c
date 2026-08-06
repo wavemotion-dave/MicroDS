@@ -1,5 +1,5 @@
 // =====================================================================================
-// Copyright (c) 2025 Dave Bernazzani (wavemotion-dave)
+// Copyright (c) 2025-2026 Dave Bernazzani (wavemotion-dave)
 //
 // Copying and distribution of this emulator, its source code and associated
 // readme files, with or without modification, are permitted in any medium without
@@ -97,7 +97,7 @@ u16 vusCptVBL        __attribute__((section(".dtcm"))) = 0;       // We use this
 
 u8 bStartSoundEngine = 0;      // Set to true to unmute sound after 1 frame of rendering...
 int bg0, bg1, bg0b, bg1b;      // Some vars for NDS background screen handling
-
+volatile u16 ds_vsync = 0;     // To sync output and reduce tearing...
 u8 touch_debounce = 0;         // A bit of touch-screen debounce
 u8 key_debounce = 0;           // A bit of key debounce to ensure the key is held pressed for a minimum amount of time
 
@@ -643,6 +643,7 @@ ITCM_CODE void MicroDS_main(void)
   static u8 dampenClick = 0;
   u16 iTx,  iTy;
   u8 meta_key = 0;
+  u16 last_ds_vsync = 99;
 
   // Setup the debug buffer for DSi use
   debug_init();
@@ -724,16 +725,25 @@ ITCM_CODE void MicroDS_main(void)
 
         // ----------------------------------------------------------------------
         // 32,728.5 ticks of TIMER2 = 1 second
-        // 1 frame = 1/50 or 655 ticks of TIMER2
-        //
-        // This is how we time frame-to frame to keep the game running at 50FPS
+        // This is how we time frame-to frame to keep the game running at 60FPS
         // ----------------------------------------------------------------------
-        while (TIMER2_DATA < (GAME_SPEED_NTSC[myConfig.gameSpeed] *(timingFrames+1)))
+        if (myConfig.gameSpeed == 0) // Normal 60Hz... we can sync to the DS for a tear-free experience
         {
-            if (myGlobalConfig.showFPS == 2) break;   // If Full Speed, break out...
-            if (tape_motor && tape_speedup) break; // If running TAPE go full speed
+            while (ds_vsync == last_ds_vsync)
+            {
+                if (myGlobalConfig.showFPS == 2) break; // If Full Speed, break out...
+                if (tape_motor && tape_speedup) break;  // If running TAPE go full speed
+            }
+            last_ds_vsync = ds_vsync;
         }
-
+        else
+        {
+            while (TIMER2_DATA < (GAME_SPEED_NTSC[myConfig.gameSpeed] *(timingFrames+1)))
+            {
+                if (myGlobalConfig.showFPS == 2) break; // If Full Speed, break out...
+                if (tape_motor && tape_speedup) break;  // If running TAPE go full speed
+            }
+        }
 
         // If the Z80 Debugger is enabled, call it
         if (myGlobalConfig.debugger)
@@ -794,7 +804,7 @@ ITCM_CODE void MicroDS_main(void)
           else
           {
               // -----------------------------------------------------------
-              // This is where we accumualte the keys pressed... up to 12!
+              // This is where we accumulate the keys pressed... up to 12!
               // -----------------------------------------------------------
               kbd_keys_pressed = 0;
               memset(kbd_keys, 0x00, sizeof(kbd_keys));
@@ -1120,6 +1130,7 @@ ITCM_CODE void irqVBlank(void)
 {
     // Manage time
     vusCptVBL++;
+    ds_vsync++;
 }
 
 // ------------------------------

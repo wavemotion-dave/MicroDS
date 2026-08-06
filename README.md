@@ -34,7 +34,7 @@ Features :
 
 Copyright :  
 -----------------------
-MicroDS is Copyright (c) 2025 Dave Bernazzani (wavemotion-dave)
+MicroDS is Copyright (c) 2025-2026 Dave Bernazzani (wavemotion-dave)
 
 This is a derivative work of Dragon 32 Emu Copyright (c) 2018 Eyal Abraham (eyalabraham)
 which can be found on github:
@@ -167,24 +167,29 @@ And then move the soundbank.h file to the arm9/sources directory
 
 Versions :
 -----------------------
-V1.0: 24-Aug-2024 by wavemotion-dave
+V1.1: 06-Aug-2026 by wavemotion-dave
+* Improved keyboard graphic to sharpen the text.
+* Added DS true-sync to 60Hz for a reasonably tear-free experience.
+* Minor cleanup and commenting as time permitted.
+
+V1.0: 24-Aug-2025 by wavemotion-dave
 * Added Alice 4K emulation mode.
 * Added tape STOP and REWIND options.
 * Fixed Save/Load state for > 20K configurations.
 * Cleanup across the board for the 1.0 release.
 * 1.0a hotfix for AlphaNumeric background (it's not black, it's a very dark green!)
 
-V0.9: 21-Aug-2024 by wavemotion-dave
+V0.9: 21-Aug-2025 by wavemotion-dave
 * Implemented all undocumented 6803 CPU opcodes.
 * Added partial MCX support for MCXBASIC 2.1
 * Improved timer handling and implemented proper timer counter latching.
 * Cleanup and commenting across the board as time permitted.
 
-V0.8: 17-Aug-2024 by wavemotion-dave
+V0.8: 17-Aug-2025 by wavemotion-dave
 * Fix for SG6 graphics when character index is > 128
 * A subset of 'common' 6803 undocumented instructions added.
 * START issues CLOAD/CLOADM and SELECT issues the RUN command.
 * Cleanup of configuration and key map handling.
 * Removed partial MCX support until a better plan can be had.
 
-V0.7: 15-Aug-2024 - First public beta.
+V0.7: 15-Aug-2025 - First public beta.
