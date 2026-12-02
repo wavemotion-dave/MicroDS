@@ -53,6 +53,7 @@ extern u32 file_size;
 extern u8 bottom_screen;
 extern u8 shift_key, ctrl_key;
 extern u8 bMCX_found;
+extern u8 bMCX32SD_found;
 extern u8 bALICE_found;
 
 extern void BottomScreenOptions(void);

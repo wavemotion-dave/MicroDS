@@ -50,6 +50,7 @@ u32 DY = 0;
 u8 MC10BASIC[0x2000]          = {0};  // We keep the Tandy MC-10 BASIC/BIOS here (8K ROM)
 u8 MCXBASIC[0x4000]           = {0};  // We keep the homebrew MCXBASIC here (16K ROM)
 u8 ALICE4K[0x2000]            = {0};  // We keep the Alice4K BASIC/BIOS here (8K ROM)
+u8 MCX32SD[0x20000]            = {0};  // We keep the homebrew MCX-SD BIOS/BASIC here (128K ROM)
 
 u8 TapeBuffer[MAX_FILE_SIZE];     // This is where we keep the raw untouched tape file as read from the SD card
 
@@ -80,6 +81,7 @@ u16 timingFrames    __attribute__((section(".dtcm"))) = 0;
 // ----------------------------------------------------------------------------------
 u8 bBIOS_found      = false;
 u8 bMCX_found       = false;
+u8 bMCX32SD_found   = false;
 u8 bALICE_found     = false;
 
 u8 soundEmuPause     __attribute__((section(".dtcm"))) = 1;       // Set to 1 to pause (mute) sound, 0 is sound unmuted (sound channels active)
@@ -324,9 +326,9 @@ void ResetMicroComputer(void)
 void ShowDebugger(void)
 {
     u8 idx = 1;
-    for (u8 i=0; i<4; i++)
+    for (u8 i=0; i<8; i++)
     {
-        sprintf(tmp, "D%d %-7ld %04lX  D%d %-7ld %04lX", i, (s32)debug[i], (debug[i] < 0xFFFF ? debug[i]:0xFFFF), 4+i, (s32)debug[4+i], (debug[4+i] < 0xFFFF ? debug[4+i]:0xFFFF));
+        sprintf(tmp, "D%X %-7ld %04lX  D%X %-7ld %04lX", i, (s32)debug[i], (debug[i] < 0xFFFF ? debug[i]:0xFFFF), 8+i, (s32)debug[8+i], (debug[8+i] < 0xFFFF ? debug[8+i]:0xFFFF));
         DSPrint(0, idx++, 0, tmp);
     }
 }
@@ -1145,11 +1147,13 @@ void LoadBIOSFiles(void)
     // -----------------------------------------------------
     bBIOS_found = false;
     bMCX_found = false;
+    bMCX32SD_found = false;
     bALICE_found = false;
 
     memset(MC10BASIC,   0xFF, sizeof(MC10BASIC));
     memset(MCXBASIC,    0xFF, sizeof(MCXBASIC));
     memset(ALICE4K,     0xFF, sizeof(ALICE4K));
+    memset(MCX32SD,     0xFF, sizeof(MCX32SD));
 
     // ----------------------------------------------------
     // Try to load the MC-10 BIOS/BASIC file
@@ -1182,6 +1186,21 @@ void LoadBIOSFiles(void)
     if (!size) size = ReadFileCarefully("/data/bios/mcx.rom",      MCXBASIC, 0x4000, 0);
 
     if (size) bMCX_found = true;
+
+    // And the optional MCX32-SD rom file
+               size = ReadFileCarefully("mcx32-sd.bin",              MCX32SD, 0x20000, 0);
+    if (!size) size = ReadFileCarefully("/roms/bios/mcx32-sd.bin",   MCX32SD, 0x20000, 0);
+    if (!size) size = ReadFileCarefully("/data/bios/mcx32-sd.bin",   MCX32SD, 0x20000, 0);
+                                                                   
+    if (!size) size = ReadFileCarefully("mcx32-sd.rom",              MCX32SD, 0x20000, 0);
+    if (!size) size = ReadFileCarefully("/roms/bios/mcx32-sd.rom",   MCX32SD, 0x20000, 0);
+    if (!size) size = ReadFileCarefully("/data/bios/mcx32-sd.rom",   MCX32SD, 0x20000, 0);
+
+    if (!size) size = ReadFileCarefully("mcx32sd_flash.bin",            MCX32SD, 0x20000, 0);
+    if (!size) size = ReadFileCarefully("/roms/bios/mcx32sd_flash.bin", MCX32SD, 0x20000, 0);
+    if (!size) size = ReadFileCarefully("/data/bios/mcx32sd_flash.bin", MCX32SD, 0x20000, 0);
+
+    if (size) bMCX32SD_found = true;
 
     // And the optional ALICE4K rom file
                size = ReadFileCarefully("alice4k.rom",             ALICE4K, 0x2000, 0);

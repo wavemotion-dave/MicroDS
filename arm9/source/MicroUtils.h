@@ -21,7 +21,7 @@
 #define MAX_FILE_SIZE               (64*1024) // 64K is big enough for any .C10 file
 
 #define MAX_CONFIGS                 1000
-#define CONFIG_VERSION              0x0003
+#define CONFIG_VERSION              0x0004
 
 #define MICRO_FILE                  0x01
 #define DIRECTORY                   0x02
@@ -40,12 +40,14 @@
 
 #define MACHINE_20K                 0
 #define MACHINE_32K                 1
-#define MACHINE_MCX                 2
-#define MACHINE_ALICE               3
+#define MACHINE_ALICE               2
+#define MACHINE_MCX                 3
+#define MACHINE_MCX32SD             4
 
 extern unsigned char MC10BASIC[0x2000];
 extern unsigned char MCXBASIC[0x4000];
 extern unsigned char ALICE4K[0x2000];
+extern unsigned char MCX32SD[0x20000];
 
 extern char last_path[MAX_FILENAME_LEN];
 extern char last_file[MAX_FILENAME_LEN];

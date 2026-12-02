@@ -39,6 +39,9 @@ uint8_t mcx_ram_bank0         __attribute__((section(".dtcm"))) = 0x00;   // For
 uint8_t mcx_ram_bank1         __attribute__((section(".dtcm"))) = 0x00;   // For management of MCX RAM banking
 uint8_t mcx_rom_bank          __attribute__((section(".dtcm"))) = 0x00;   // For management of MCX ROM banking
 
+uint8_t mcx_sd_bank_c000      __attribute__((section(".dtcm"))) = 0x00;   // For management of MCX32-SD ROM banking
+uint8_t mcx_sd_bank_e000      __attribute__((section(".dtcm"))) = 0x00;   // For management of MCX32-SD ROM banking
+
 uint8_t Memory_MCX[0x1000]    __attribute__((section(".dtcm")));          // Used to manage the 4K video buffer on an alternate MCX page of memory
 
 /*------------------------------------------------
@@ -65,11 +68,14 @@ void mem_init(void)
     // but we allow an expanded 32K version that maps RAM up
     // to the last 256 byte page of memory before the ROM starts.
     // ----------------------------------------------------------
-    io_start = ((myConfig.machine == MACHINE_32K || myConfig.machine == MACHINE_MCX) ? 0xbf00:0x9000);
+    io_start = ((myConfig.machine == MACHINE_32K || myConfig.machine == MACHINE_MCX || myConfig.machine == MACHINE_MCX32SD) ? 0xbf00:0x9000);
 
     mcx_ram_bank0 = 0x00;
     mcx_ram_bank1 = 0x00;
     mcx_rom_bank  = 0x00;
+    
+    mcx_sd_bank_c000 = 0x00;
+    mcx_sd_bank_e000 = 0x00;
 
     counter_read_latch = 0x00;
 }
@@ -228,7 +234,7 @@ ITCM_CODE uint8_t read_kbd_hi(void)
 // --------------------------------------------------------------
 ITCM_CODE uint8_t unmapped_memory_read(int address)
 {
-    if (myConfig.machine == MACHINE_MCX) return Memory[address];
+    if (myConfig.machine == MACHINE_MCX || myConfig.machine == MACHINE_MCX32SD) return Memory[address];
     return (address & 0xFF);
 }
 
@@ -239,7 +245,7 @@ ITCM_CODE uint8_t unmapped_memory_read(int address)
 // ----------------------------------------------------------------------------
 ITCM_CODE void unmapped_memory_write(int address, int data)
 {
-    if (myConfig.machine == MACHINE_MCX)
+    if (myConfig.machine == MACHINE_MCX || myConfig.machine == MACHINE_MCX32SD)
     {
         // -------------------------------------------------
         // Never allow writes to the ROM area - and we
@@ -368,6 +374,10 @@ ITCM_CODE void io_write(int address, int data)
 // 01 Direction register associated with I/O port 2
 // 02 I/O port 1 (data)
 // 03 I/O port 2 (data)
+// 04 MCX32-SD flash status
+// 05 MCX32-SD flash command
+// 06 MCX32-SD bank mapped at 0xC000
+// 07 MCX32-SD bank mapped at 0xE000
 // 08 Timer status register
 // 09 Counter high byte
 // OA Counter low byte
@@ -386,9 +396,28 @@ ITCM_CODE void io_write(int address, int data)
 ITCM_CODE void cpu_reg_write(int address, int data)
 {
     if (address > 0x1F) unmapped_memory_write(address, data);
-
+    
+    if (address < 0x10) debug[address]++;
+        
     switch (address)
     {
+        case 0x06: // MCX32-SD 8K bank mapped at 0xC000 (0 = None)
+            if (myConfig.machine == MACHINE_MCX32SD)
+            {
+                mcx_sd_bank_c000 = data;
+                mem_load_rom(0xc000, MCX32SD+(mcx_sd_bank_c000*0x2000), 0x2000);
+            }
+            break;
+        
+        case 0x07: // MCX32-SD 8K bank mapped at 0xE000 (0 = Internal BASIC)
+            if (myConfig.machine == MACHINE_MCX32SD)
+            {
+                mcx_sd_bank_e000 = data;
+                if (mcx_sd_bank_e000==0) mem_load_rom(0xe000, MC10BASIC, sizeof(MC10BASIC)); // ROM normally runs here
+                else mem_load_rom(0xe000, MCX32SD+(mcx_sd_bank_e000*0x2000), 0x2000);
+            }
+            break;
+
         case 0x08:  // Timer Control (only bits 0-4 writeable)
             Memory[address] &= ~0x1F;
             Memory[address] |= data & 0x1F;
@@ -414,7 +443,7 @@ ITCM_CODE void cpu_reg_write(int address, int data)
             cpu.compare |= data;
             Memory[address] = data;
             break;
-
+            
         default:
             Memory[address] = data;
             break;
@@ -428,11 +457,23 @@ ITCM_CODE void cpu_reg_write(int address, int data)
 ITCM_CODE uint8_t cpu_reg_read(int address)
 {
     if (address > 0x1f) return unmapped_memory_read(address); // Possibly floating bus
-
+   
     switch (address)
     {
         case 0x03: // Keyboard Low and Cassette Input
             return read_kbd_lo() & tape_read();
+            break;
+        
+        case 0x04: // MCX32-SD Status
+            return 0x03; // No error. Report READY and DATA available. Good enough to fake it...
+            break;
+
+        case 0x06: // MCX32-SD 8K bank at 0xC000 (0 = None)
+            return mcx_sd_bank_c000;
+            break;
+        
+        case 0x07: // MCX32-SD 8K bank at 0xE000 (0 = Internal BASIC)
+            return mcx_sd_bank_e000;
             break;
 
         case 0x09:  // Counter high byte

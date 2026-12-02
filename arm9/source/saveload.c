@@ -28,7 +28,7 @@
 
 #include "lzav.h"
 
-#define MICRO_SAVE_VER   0x0004     // Change this if the basic format of the .SAV file changes. Invalidates older .sav files.
+#define MICRO_SAVE_VER   0x0005     // Change this if the basic format of the .SAV file changes. Invalidates older .sav files.
 
 u8 CompressBuffer[128*1024];
 
@@ -106,6 +106,9 @@ void MicroSaveState()
     if (retVal) retVal = fwrite(&mcx_ram_bank0,           sizeof(mcx_ram_bank0),        1, handle);
     if (retVal) retVal = fwrite(&mcx_ram_bank1,           sizeof(mcx_ram_bank1),        1, handle);
     if (retVal) retVal = fwrite(&mcx_rom_bank,            sizeof(mcx_rom_bank),         1, handle);
+    if (retVal) retVal = fwrite(&mcx_sd_bank_c000,        sizeof(mcx_sd_bank_c000),     1, handle);
+    if (retVal) retVal = fwrite(&mcx_sd_bank_e000,        sizeof(mcx_sd_bank_e000),     1, handle);
+    if (retVal) retVal = fwrite(Memory_MCX,               sizeof(Memory_MCX),           1, handle);
                                                                                         
     // And some spare bytes we can eat into as needed without bumping the SAVE version  
     if (retVal) retVal = fwrite(spare,                    16,                           1, handle);
@@ -223,6 +226,9 @@ void MicroLoadState()
         if (retVal) retVal = fread(&mcx_ram_bank0,           sizeof(mcx_ram_bank0),        1, handle);
         if (retVal) retVal = fread(&mcx_ram_bank1,           sizeof(mcx_ram_bank1),        1, handle);
         if (retVal) retVal = fread(&mcx_rom_bank,            sizeof(mcx_rom_bank),         1, handle);
+        if (retVal) retVal = fread(&mcx_sd_bank_c000,        sizeof(mcx_sd_bank_c000),     1, handle);
+        if (retVal) retVal = fread(&mcx_sd_bank_e000,        sizeof(mcx_sd_bank_e000),     1, handle);
+        if (retVal) retVal = fread(Memory_MCX,               sizeof(Memory_MCX),           1, handle);
                                                                                            
         // And some spare bytes we can eat into as needed without bumping the SAVE version 
         if (retVal) retVal = fread(spare,                    16,                           1, handle);
@@ -231,6 +237,15 @@ void MicroLoadState()
         int comp_len = 0;
         if (retVal) retVal = fread(&comp_len,          sizeof(comp_len), 1, handle);
         if (retVal) retVal = fread(&CompressBuffer,    comp_len,         1, handle);
+        
+        // For the MCX32-SD emulation, we need to restore the two flash banks
+        if (myConfig.machine == MACHINE_MCX32SD)
+        {
+            mem_load_rom(0xc000, MCX32SD+(mcx_sd_bank_c000*0x2000), 0x2000);
+            
+            if (mcx_sd_bank_e000==0) mem_load_rom(0xe000, MC10BASIC, sizeof(MC10BASIC)); // ROM normally runs here
+            else mem_load_rom(0xe000, MCX32SD+(mcx_sd_bank_e000*0x2000), 0x2000);
+        }
 
         // ------------------------------------------------------------------
         // Decompress the previously compressed RAM and put it back into the

@@ -25,6 +25,8 @@ extern uint8_t  counter_read_latch;
 extern uint8_t  mcx_ram_bank0;
 extern uint8_t  mcx_ram_bank1;
 extern uint8_t  mcx_rom_bank;
+extern uint8_t  mcx_sd_bank_c000;
+extern uint8_t  mcx_sd_bank_e000;
 extern uint32_t io_start;
 extern uint8_t  cpu_timer_control;
 
@@ -62,13 +64,13 @@ extern void     io_write(int address, int data);
  */
 inline __attribute__((always_inline)) uint8_t mem_read(int address)
 {
-    if (address & 0xFF80)
+    if (address & 0xFFE0)
     {
         if (address >= io_start && address <= 0xbfff) return read_kbd_hi();
         else if (address > 0x100 && address < 0x4000) return unmapped_memory_read(address); // Unmapped region returns floating bus address 
         return Memory[address];
     }
-    else // Within the first 128 bytes, we're in the CPU register area
+    else // Within the first  bytes, we're in the CPU register area
     {
         return cpu_reg_read(address);
     }
@@ -101,7 +103,7 @@ inline __attribute__((always_inline)) void mem_write(int address, int data)
          {
             Memory[address] = (uint8_t) data;
          }
-         else unmapped_memory_write(address, data);
+         else unmapped_memory_write(address, data); // MCX and MCX-SD might allow writes here
     }
     else cpu_reg_write(address, data);
 }

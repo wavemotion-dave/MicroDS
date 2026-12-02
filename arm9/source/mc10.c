@@ -53,6 +53,11 @@ void micro_reset(void)
     {
         mem_load_rom(0xc000, MCXBASIC, sizeof(MCXBASIC));   // MCX ROM takes up all 16K
     }
+    else if ((myConfig.machine == MACHINE_MCX32SD) && bMCX32SD_found)
+    {
+        mem_load_rom(0x2000, MCX32SD, 0x2000);      // MCX32SD BIOS drops in here
+        mem_load_rom(0xe000, MCX32SD, 0x2000);      // The BIOS maps here for the reset vector but will quickly switch banks
+    }
     else if ((myConfig.machine == MACHINE_ALICE) && bALICE_found)
     {
         mem_load_rom(0xc000, ALICE4K, sizeof(ALICE4K));     // Mirror of 8K BASIC

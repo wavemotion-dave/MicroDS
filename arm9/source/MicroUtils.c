@@ -796,18 +796,18 @@ const struct options_t Option_Table[2][20] =
 {
     // Game Specific Configuration
     {
-        {"MACHINE TYPE",   {"MC10 (20K RAM)", "MC10 (32K RAM)", "MCX-128", "ALICE (20K)"},  &myConfig.machine,           4},
-        {"AUTO LOAD",      {"NO", "CLOAD [RUN]", "CLOADM [EXEC]"},                          &myConfig.autoLoad,          3},
-        {"GAME SPEED",     {"100%", "110%", "120%", "130%", "90%", "80%"},                  &myConfig.gameSpeed,         6},
-        {"NDS D-PAD",      {"NORMAL", "SLIDE-N-GLIDE", "DIAGONALS"},                        &myConfig.dpad,              3},
-        {NULL,             {"",      ""},                                                   NULL,                        1},
+        {"MACHINE",        {"MC10 (20K RAM)", "MC10 (32K RAM)", "ALICE (20K)", "MCX-128", "MCX32-SD"},  &myConfig.machine,           5},
+        {"AUTO LOAD",      {"NO", "CLOAD [RUN]", "CLOADM [EXEC]"},                                      &myConfig.autoLoad,          3},
+        {"GAME SPEED",     {"100%", "110%", "120%", "130%", "90%", "80%"},                              &myConfig.gameSpeed,         6},
+        {"NDS D-PAD",      {"NORMAL", "SLIDE-N-GLIDE", "DIAGONALS"},                                    &myConfig.dpad,              3},
+        {NULL,             {"",      ""},                                                               NULL,                        1},
     },
     // Global Options
     {
-        {"MACHINE TYPE",   {"MC10 (20K RAM)", "MC10 (32K RAM)", "MCX-128", "ALICE (20K)"},  &myGlobalConfig.defMachine,  4},
-        {"FPS",            {"OFF", "ON", "ON FULLSPEED"},                                   &myGlobalConfig.showFPS,     3},
-        {"DEBUGGER",       {"OFF", "ON"},                                                   &myGlobalConfig.debugger,    2},
-        {NULL,             {"",      ""},                                                   NULL,                        1},
+        {"DEF MACHINE",    {"MC10 (20K RAM)", "MC10 (32K RAM)", "ALICE (20K)", "MCX-128", "MCX32-SD"},  &myGlobalConfig.defMachine,  5},
+        {"FPS",            {"OFF", "ON", "ON FULLSPEED"},                                               &myGlobalConfig.showFPS,     3},
+        {"DEBUGGER",       {"OFF", "ON"},                                                               &myGlobalConfig.debugger,    2},
+        {NULL,             {"",      ""},                                                               NULL,                        1},
     }
 };
 
