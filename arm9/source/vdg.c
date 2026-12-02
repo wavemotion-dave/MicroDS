@@ -26,6 +26,7 @@ void vdg_render_semi6(int vdg_mem_base);
 void vdg_render_resl_graph(video_mode_t mode, int vdg_mem_base);
 void vdg_render_color_graph(video_mode_t mode, int vdg_mem_base);
 void vdg_render_highresolution(video_mode_t mode, int vdg_mem_base);
+void vdg_render_highresolution_mono(video_mode_t mode, int vdg_mem_base);
 
 video_mode_t vdg_get_mode(void);
 
@@ -99,6 +100,9 @@ uint32_t color_translation_32b[16][16] __attribute__((section(".dtcm"))) = {0};
 
 uint32_t color_artifact_mono_0[16]    __attribute__((section(".dtcm"))) = {0};
 uint32_t color_artifact_mono_1[16]    __attribute__((section(".dtcm"))) = {0};
+
+uint32_t color_artifact_0[16]       __attribute__((section(".dtcm"))) = {0};
+uint32_t color_artifact_1[16]       __attribute__((section(".dtcm"))) = {0};
 
 
 /*------------------------------------------------
@@ -223,6 +227,72 @@ void vdg_init(void)
         }
         color_artifact_mono_1[pixels_byte] = (buf[3] << 24) | (buf[2] << 16) | (buf[1] << 8) | (buf[0] << 0);
     }
+    
+    // ---------------------------------------------------------------------------------
+    // Pre-render the artifact color modes for fast look-up and 32-bit writes for speed
+    // ---------------------------------------------------------------------------------
+    for (int pixels_byte=0; pixels_byte<16; pixels_byte++)
+    {
+        uint8_t pixel = 0;
+        uint8_t last_pixel;
+        
+        buffer_index = 0;
+        last_pixel = FB_BLACK;
+        for ( uint8_t element = 0x08; element != 0; element >>= 1)
+        {
+            if (pixels_byte & element)
+            {
+                pixel = FB_BUFF;
+                if (pixel != last_pixel)
+                {
+                    last_pixel = pixel;
+                    pixel  = (buffer_index & 1) ? ARTIFACT_BLUE : ARTIFACT_ORANGE;
+                }
+            }
+            else
+            {
+                pixel = FB_BLACK;
+                if (pixel != last_pixel)
+                {
+                    last_pixel = pixel;
+                    pixel  = (buffer_index & 1) ? ARTIFACT_ORANGE : ARTIFACT_BLUE;
+                }
+            }
+
+            buf[buffer_index++] = pixel;
+        }
+
+        color_artifact_0[pixels_byte] = (buf[3] << 24) | (buf[2] << 16) | (buf[1] << 8) | (buf[0] << 0);
+
+
+        buffer_index = 0;
+        last_pixel = FB_BUFF;
+        for (uint8_t element = 0x08; element != 0; element >>= 1)
+        {
+            if (pixels_byte & element)
+            {
+                pixel = FB_BUFF;
+                if (pixel != last_pixel)
+                {
+                    last_pixel = pixel;
+                    pixel  = (buffer_index & 1) ? ARTIFACT_BLUE : ARTIFACT_ORANGE;
+                }
+            }
+            else
+            {
+                pixel = FB_BLACK;
+                if (pixel != last_pixel)
+                {
+                    last_pixel = pixel;
+                    pixel  = (buffer_index & 1) ? ARTIFACT_ORANGE : ARTIFACT_BLUE;
+                }
+            }
+
+            buf[buffer_index++] = pixel;
+        }
+
+        color_artifact_1[pixels_byte] = (buf[3] << 24) | (buf[2] << 16) | (buf[1] << 8) | (buf[0] << 0);
+    }
 }
 
 /*------------------------------------------------
@@ -275,7 +345,14 @@ ITCM_CODE void vdg_render(void)
             break;
 
         case GRAPHICS_6R:
-            vdg_render_highresolution(current_vdg_mode, vdg_mem_base);
+            if (myConfig.machine == MACHINE_MCX32SD) // MCX32-SD allows writing into the 0x4000 region...
+            {
+                vdg_render_highresolution(current_vdg_mode, vdg_mem_base);
+            }
+            else
+            {
+                vdg_render_highresolution_mono(current_vdg_mode, vdg_mem_base);
+            }
             break;
 
         default:
@@ -310,6 +387,13 @@ ITCM_CODE void vdg_render_alpha_semi4(int vdg_mem_base)
     // If we are running with MCX 'Large Model', the Video memory is in the other bank
     uint8_t *screen_memory = (mcx_ram_bank1) ? (Memory_MCX-0x4000) : Memory;
 
+    u16 video_memory_mask = 0x4FFF; // Stock MC-10
+    
+    if (myConfig.videoMemory == VIDEO_8K)
+    {
+        video_memory_mask = 0x7FFF; // Only if we have 8K available...
+    }    
+
     for ( row = 0; row < SCREEN_HEIGHT_CHAR; row++ )
     {
         row_address = row * SCREEN_WIDTH_CHAR + vdg_mem_base;
@@ -318,7 +402,7 @@ ITCM_CODE void vdg_render_alpha_semi4(int vdg_mem_base)
         {
             for ( col = 0; col < SCREEN_WIDTH_CHAR; col++ )
             {
-                c = screen_memory[(col + row_address) & 0x4fff];
+                c = screen_memory[(col + row_address) & video_memory_mask];
 
                 /* Mode dependent initialization
                  * for text or semigraphics 4:
@@ -393,6 +477,13 @@ ITCM_CODE void vdg_render_semi6(int vdg_mem_base)
     else
         color_set = DEF_COLOR_CSS_0;
 
+    u16 video_memory_mask = 0x4FFF; // Stock MC-10
+    
+    if (myConfig.videoMemory == VIDEO_8K)
+    {
+        video_memory_mask = 0x7FFF; // Only if we have 8K available...
+    }    
+
     for ( row = 0; row < SCREEN_HEIGHT_CHAR; row++ )
     {
         row_address = row * SCREEN_WIDTH_CHAR + vdg_mem_base;
@@ -401,7 +492,7 @@ ITCM_CODE void vdg_render_semi6(int vdg_mem_base)
         {
             for ( col = 0; col < SCREEN_WIDTH_CHAR; col++ )
             {
-                c = screen_memory[(col + row_address) & 0x4fff];
+                c = screen_memory[(col + row_address) & video_memory_mask];
 
                 if (c & 0x80)
                 {
@@ -487,9 +578,16 @@ ITCM_CODE void vdg_render_resl_graph(video_mode_t mode, int vdg_mem_base)
         fg_color = colors[DEF_COLOR_CSS_0];
     }
 
+    u16 video_memory_mask = 0x4FFF; // Stock MC-10
+    
+    if (myConfig.videoMemory == VIDEO_8K)
+    {
+        video_memory_mask = 0x7FFF; // Only if we have 8K available...
+    }
+
     for ( vdg_mem_offset = 0; vdg_mem_offset < video_mem; vdg_mem_offset++)
     {
-        pixels_byte = screen_memory[(vdg_mem_offset + vdg_mem_base) & 0x4fff];
+        pixels_byte = screen_memory[(vdg_mem_offset + vdg_mem_base) & video_memory_mask];
 
         if (pixels_byte == 0x00)
         {
@@ -563,13 +661,20 @@ ITCM_CODE void vdg_render_color_graph(video_mode_t mode, int vdg_mem_base)
         color_set = 4;
     else
         color_set = 0;
+        
+    u16 video_memory_mask = 0x4FFF; // Stock MC-10
+    
+    if (myConfig.videoMemory == VIDEO_8K)
+    {
+        video_memory_mask = 0x7FFF; // Only if we have 8K available...
+    }    
 
     if ( mode == GRAPHICS_1C )
     {
         uint16_t *pixRowPtr = (uint16_t *)pixel_row;
         for ( vdg_mem_offset = 0; vdg_mem_offset < video_mem; vdg_mem_offset++)
         {
-            pixels_byte = screen_memory[(vdg_mem_offset + vdg_mem_base) & 0x4fff];
+            pixels_byte = screen_memory[(vdg_mem_offset + vdg_mem_base) & video_memory_mask];
 
             *pixRowPtr++ = colors16[((pixels_byte >> 6) & 0x03) | color_set];
             *pixRowPtr++ = colors16[((pixels_byte >> 6) & 0x03) | color_set];
@@ -600,7 +705,7 @@ ITCM_CODE void vdg_render_color_graph(video_mode_t mode, int vdg_mem_base)
         uint16_t *pixRowPtr = (uint16_t *)pixel_row;
         for ( vdg_mem_offset = 0; vdg_mem_offset < video_mem; vdg_mem_offset++)
         {
-            pixels_byte = screen_memory[(vdg_mem_offset + vdg_mem_base) & 0x4fff];
+            pixels_byte = screen_memory[(vdg_mem_offset + vdg_mem_base) & video_memory_mask];
 
             *pixRowPtr++ = colors16[((pixels_byte >> 6) & 0x03) | color_set];
             *pixRowPtr++ = colors16[((pixels_byte >> 4) & 0x03) | color_set];
@@ -621,14 +726,13 @@ ITCM_CODE void vdg_render_color_graph(video_mode_t mode, int vdg_mem_base)
     }
 }
 
-
 // ------------------------------------------------------------------------
 // Handler for GRAPHICS_6R - The MC-10 does not have proper color-burst
 // signal like the Coco 2 and so the artifacting doesn't really happen.
 // Therefore, we just output this as pure mono (White/Black or Green/Black)
 // No need to get fancy, virtually nothing on the MC-10 uses this anyway.
 // ------------------------------------------------------------------------
-ITCM_CODE void vdg_render_highresolution(video_mode_t mode, int vdg_mem_base)
+ITCM_CODE void vdg_render_highresolution_mono(video_mode_t mode, int vdg_mem_base)
 {
     int         vdg_mem_offset;
     int         video_mem;
@@ -677,6 +781,63 @@ ITCM_CODE void vdg_render_highresolution(video_mode_t mode, int vdg_mem_base)
                 memcpy(screen_buffer, screen_buffer-64, SCREEN_WIDTH_PIX);
                 screen_buffer += 64;
             }
+        }
+    }
+}
+
+// --------------------------------------------------------------------------
+// Handler for GRAPHICS_6R with MCX support for color-burst and more memory.
+// --------------------------------------------------------------------------
+ITCM_CODE void vdg_render_highresolution(video_mode_t mode, int vdg_mem_base)
+{
+    int         vdg_mem_offset;
+    int         video_mem;
+    uint8_t     pixels_byte;
+    uint32_t   *screen_buffer;
+    uint8_t     last_pixel = FB_BLACK;
+    int         pix_char = 0;
+
+    screen_buffer = (uint32_t *) (0x06000000);
+
+    video_mem = resolution[mode][RES_MEM];
+    uint8_t bDoubleRez = ((resolution[mode][RES_ROW_REP]) > 1) ? 1:0;
+
+    last_pixel = ((Memory[vdg_mem_base] & 0xC0) == 0xC0) ? FB_BUFF : FB_BLACK;
+    
+    for ( vdg_mem_offset = 0; vdg_mem_offset < video_mem; vdg_mem_offset++)
+    {
+        pixels_byte = Memory[vdg_mem_offset + vdg_mem_base];
+
+        if (last_pixel)
+        {
+            *screen_buffer++ = color_artifact_1[(pixels_byte>>4) & 0x0F];
+        }
+        else
+        {
+            *screen_buffer++ = color_artifact_0[(pixels_byte>>4) & 0x0F];
+        }
+        
+        if (pixels_byte & 0x10)
+        {
+            *screen_buffer++ = color_artifact_1[pixels_byte & 0x0F];
+        }
+        else
+        {
+            *screen_buffer++ = color_artifact_0[pixels_byte & 0x0F];
+        }
+        
+        last_pixel = (pixels_byte & 1) ? FB_BUFF : FB_BLACK;
+
+        // Check if full line rendered... 32 chars (256 pixels)
+        if (++pix_char & 0x20)
+        {
+            pix_char = 0;
+            if (bDoubleRez)
+            {                
+                memcpy(screen_buffer, screen_buffer-64, SCREEN_WIDTH_PIX);
+                screen_buffer += 64;
+            }
+            last_pixel = ((Memory[vdg_mem_offset + vdg_mem_base + 1] & 0xC0) == 0xC0) ? FB_BUFF : FB_BLACK;
         }
     }
 }

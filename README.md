@@ -23,6 +23,7 @@ Features :
 * 4K Internal RAM + 16K External Expansion RAM for 20K total (+128 byte CPU RAM).
 * Optional memory expansion to 32K in machine configuration.
 * Optional emulation of the MCX-128 peripheral with MCXBASIC 2.1
+* Optional emulation of the MCX32-SD peripheral with MCXBASIC 3.1 and SD file support.
 * Optional Alice 4K emulation with RAM expansion (total of 20K RAM) and loading of .k7 files.
 * Cassette (.C10) support for loading games and programs.
 * Save/Load Game State (one slot).
@@ -62,6 +63,8 @@ which I used a sort of reference point when I couldn't find the details I needed
 
 And also Eyal Abraham (eyalabraham) for his work on the dragon-emu which was a nice clean codebase to start with
 so I didn't have to re-invent the wheel for the core.
+
+MCX32-SD support was decoded brilliantly by phiber1 and is documented here: https://github.com/phiber1/vmc10-linux/blob/main/docs/MCX32-SD_protocol.md
 
 And lastly to Jim Gerrie and Greg Dionne - pillars of the MC-10 community who were kind enough to help me
 through some thorny issues with my emulation.
@@ -136,6 +139,10 @@ MCX-128 emulation is partially supported. If you have provided the 16K MCX.BIN e
 The more useful menu item here is (1) MCX BASIC which provides the extended BASIC command set with the 32K memory model and is generally well supported by this emulation.  While the (2) MCX BASIC - LARGE model (48K) will work, 
 it only has partial RAM/ROM banking. It has enough to manage the video memory on a separate RAM page and allows the MCX BASIC - LARGE model to manage it... but if a program were to try and utilize more of the banked memory, this
 emulation will not be sufficient. This may be improved someday - but for now, it's enough to get a number of known MCX BASIC games working on the emulator.
+
+MCX32-SD:
+---------
+MCX32-SD mode emulates the SD-card controller registers and MCX BASIC file commands. The directory containing the selected game acts as the card root. It supports `.BAS`, `.BIN`, `.ARY`, `.SCR`, `.DAT`, and `.C10`/`.K7` cassette-format files; BASIC and cassette files are converted as needed. File transfers are limited to 8K. WAV files are not supported.
 
 Known Issues and Limitations:
 -----------------------

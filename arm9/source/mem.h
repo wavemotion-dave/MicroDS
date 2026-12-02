@@ -50,6 +50,11 @@ extern uint8_t  read_kbd_hi(void);
 extern uint8_t  unmapped_memory_read(int address);
 extern void     unmapped_memory_write(int address, int data);
 extern void     io_write(int address, int data);
+extern void     mcx32_sd_reset(void);
+extern uint8_t  mcx32_sd_status(void);
+extern uint8_t  mcx32_sd_data_read(void);
+extern void     mcx32_sd_control_write(uint8_t data);
+extern void     mcx32_sd_data_write(uint8_t data);
 
 // For when we know it's a PC read and won't be registers...
 #define mem_read_pc(addr) (Memory[addr])

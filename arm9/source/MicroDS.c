@@ -24,6 +24,7 @@
 #include "MicroDS.h"
 #include "MicroUtils.h"
 #include "mc10_kbd.h"
+#include "mcx32_kbd.h"
 #include "alice_kbd.h"
 #include "debug_kbd.h"
 #include "cassette.h"
@@ -319,6 +320,7 @@ void ResetMicroComputer(void)
     emuFps=0;
 
     bottom_screen = 0;
+    sd_write = 0;
 }
 
 
@@ -628,6 +630,65 @@ u8 __attribute__((noinline)) handle_meta_key(u8 meta_key)
     return 0;
 }
 
+__attribute__((noinline)) void playback_buffered_keys(uint16_t keys_current)
+{
+    // START key is special...
+    if (keys_current & KEY_START)
+    {
+        if (myConfig.autoLoad == AUTOLOAD_RUNM)
+        {
+            BufferKey(KBD_R);    // R
+            BufferKey(KBD_U);    // U
+            BufferKey(KBD_N);    // N
+            BufferKey(KBD_M);    // M
+            BufferKey(KBD_SHIFT);// <shift>
+            BufferKey(KBD_2);    // "
+            for (int i=0; i < strlen(initial_file)-4; i++)
+            {
+                if ((initial_file[i] >= 'A') && (initial_file[i] <= 'Z'))
+                {
+                    BufferKey(KBD_A + (initial_file[i] - 'A'));
+                }
+                if ((initial_file[i] >= '0') && (initial_file[i] <= '9'))
+                {
+                    BufferKey(KBD_A + (initial_file[i] - '0'));
+                }
+            }                    
+        }
+        else
+        {
+            BufferKey(KBD_C);    // C
+            BufferKey(KBD_L);    // L
+            BufferKey(KBD_O);    // O
+            BufferKey(KBD_A);    // A
+            BufferKey(KBD_D);    // D
+            if (myConfig.autoLoad == AUTOLOAD_CLOADM)
+            {
+                BufferKey(KBD_M);    // M
+                BufferKey(KBD_COLON);// :
+
+                BufferKey(KBD_E);    // E
+                BufferKey(KBD_X);    // X
+                BufferKey(KBD_E);    // E
+                BufferKey(KBD_C);    // C
+            }
+        }
+        
+        BufferKey(KBD_ENTER); // ENTER
+        BufferKey(255);       // END
+    }
+
+    // SELECT key is special...
+    if (keys_current & KEY_SELECT)
+    {
+        BufferKey(KBD_R);     // R
+        BufferKey(KBD_U);     // U
+        BufferKey(KBD_N);     // N
+        BufferKey(KBD_ENTER); // ENTER
+        BufferKey(255);       // END
+    }
+}
+
 // ----------------------------------------------------------------------------
 // Slide-n-Glide D-pad keeps moving in the last known direction for a few more
 // frames to help make those hairpin turns up and off ladders much easier...
@@ -752,6 +813,20 @@ ITCM_CODE void MicroDS_main(void)
         {
             ShowDebugger();
         }
+        
+        if (sd_write)
+        {
+            if (--sd_write == 0)
+            {
+                DSPrint(0,2,0," ");
+                DSPrint(0,3,0," ");
+            }
+            else
+            {
+                DSPrint(0,2,2,";");
+                DSPrint(0,3,2,"[");
+            }
+        }
 
         uint16_t keys_current = keysCurrent();
 
@@ -761,40 +836,8 @@ ITCM_CODE void MicroDS_main(void)
         // --------------------------------------------------------------------------
         if (myConfig.autoLoad && (BufferedKeysReadIdx == BufferedKeysWriteIdx))
         {
-            // START key is special...
-            if (keys_current & KEY_START)
-            {
-                BufferKey(KBD_C);    // C
-                BufferKey(KBD_L);    // L
-                BufferKey(KBD_O);    // O
-                BufferKey(KBD_A);    // A
-                BufferKey(KBD_D);    // D
-                if (myConfig.autoLoad == AUTOLOAD_CLOADM)
-                {
-                    BufferKey(KBD_M);    // M
-                    BufferKey(KBD_COLON);// :
-
-                    BufferKey(KBD_E);    // E
-                    BufferKey(KBD_X);    // X
-                    BufferKey(KBD_E);    // E
-                    BufferKey(KBD_C);    // C
-                }
-
-                BufferKey(KBD_ENTER); // ENTER
-                BufferKey(255);       // END
-            }
-
-            // SELECT key is special...
-            if (keys_current & KEY_SELECT)
-            {
-                BufferKey(KBD_R);     // R
-                BufferKey(KBD_U);     // U
-                BufferKey(KBD_N);     // N
-                BufferKey(KBD_ENTER); // ENTER
-                BufferKey(255);       // END
-            }
+            playback_buffered_keys(keys_current);
         }
-
 
       // --------------------------------------------------------------
       // Hold the key press for a brief instant... To allow the
@@ -1096,6 +1139,13 @@ void BottomScreenKeyboard(void)
         decompress(alice_kbdMap, (void*) bgGetMapPtr(bg0b),  LZ77Vram);
         dmaCopy((void*) bgGetMapPtr(bg0b)+32*30*2,(void*) bgGetMapPtr(bg1b),32*24*2);
         dmaCopy((void*) alice_kbdPal,(void*) BG_PALETTE_SUB,256*2);
+    }
+    else if (myConfig.machine == MACHINE_MCX32SD)
+    {
+        decompress(mcx32_kbdTiles, bgGetGfxPtr(bg0b),  LZ77Vram);
+        decompress(mcx32_kbdMap, (void*) bgGetMapPtr(bg0b),  LZ77Vram);
+        dmaCopy((void*) bgGetMapPtr(bg0b)+32*30*2,(void*) bgGetMapPtr(bg1b),32*24*2);
+        dmaCopy((void*) mcx32_kbdPal,(void*) BG_PALETTE_SUB,256*2);
     }
     else
     {

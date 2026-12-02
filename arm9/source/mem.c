@@ -78,6 +78,8 @@ void mem_init(void)
     mcx_sd_bank_e000 = 0x00;
 
     counter_read_latch = 0x00;
+
+    mcx32_sd_reset();
 }
 
 
@@ -397,8 +399,6 @@ ITCM_CODE void cpu_reg_write(int address, int data)
 {
     if (address > 0x1F) unmapped_memory_write(address, data);
     
-    if (address < 0x10) debug[address]++;
-        
     switch (address)
     {
         case 0x06: // MCX32-SD 8K bank mapped at 0xC000 (0 = None)
@@ -407,6 +407,16 @@ ITCM_CODE void cpu_reg_write(int address, int data)
                 mcx_sd_bank_c000 = data;
                 mem_load_rom(0xc000, MCX32SD+(mcx_sd_bank_c000*0x2000), 0x2000);
             }
+            break;
+
+        case 0x04: // MCX32-SD SD-card controller control
+            if (myConfig.machine == MACHINE_MCX32SD) mcx32_sd_control_write((uint8_t)data);
+            else Memory[address] = (uint8_t)data;
+            break;
+
+        case 0x05: // MCX32-SD SD-card controller data
+            if (myConfig.machine == MACHINE_MCX32SD) mcx32_sd_data_write((uint8_t)data);
+            else Memory[address] = (uint8_t)data;
             break;
         
         case 0x07: // MCX32-SD 8K bank mapped at 0xE000 (0 = Internal BASIC)
@@ -443,7 +453,15 @@ ITCM_CODE void cpu_reg_write(int address, int data)
             cpu.compare |= data;
             Memory[address] = data;
             break;
+        
+        case 0x1E:
+            debug[0xE]++;
+            break;
             
+        case 0x1F:
+            debug[0xF]++;
+            break;
+
         default:
             Memory[address] = data;
             break;
@@ -465,7 +483,13 @@ ITCM_CODE uint8_t cpu_reg_read(int address)
             break;
         
         case 0x04: // MCX32-SD Status
-            return 0x03; // No error. Report READY and DATA available. Good enough to fake it...
+            if (myConfig.machine == MACHINE_MCX32SD) return mcx32_sd_status();
+            return 0x03; // Preserve the existing non-MCX32-SD behavior.
+            break;
+
+        case 0x05: // MCX32-SD SD-card controller data
+            if (myConfig.machine == MACHINE_MCX32SD) return mcx32_sd_data_read();
+            return Memory[address];
             break;
 
         case 0x06: // MCX32-SD 8K bank at 0xC000 (0 = None)

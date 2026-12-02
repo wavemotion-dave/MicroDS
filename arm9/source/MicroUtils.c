@@ -74,16 +74,16 @@ const char szKeyName[MAX_KEY_OPTIONS][18] = {
   "KEYBOARD Y", // 25
   "KEYBOARD Z",
 
-  "KEYBOARD 1", // 27
+  "KEYBOARD 0", // 27
+  "KEYBOARD 1",
   "KEYBOARD 2",
-  "KEYBOARD 3",
-  "KEYBOARD 4", // 30
+  "KEYBOARD 3", // 30
+  "KEYBOARD 4",
   "KEYBOARD 5",
   "KEYBOARD 6",
   "KEYBOARD 7",
-  "KEYBOARD 8",
-  "KEYBOARD 9", // 35
-  "KEYBOARD 0",
+  "KEYBOARD 8", // 35
+  "KEYBOARD 9", // 36
 
   "KEYBOARD ATSIGN", // 37
   "KEYBOARD COLON",  // 38
@@ -305,6 +305,12 @@ void MicroDSFindFiles(void)
       if ((strlen(szFile)>4) && (strlen(szFile)<(MAX_FILENAME_LEN-4)) && (szFile[0] != '.') && (szFile[0] != '_'))  // For MAC don't allow files starting with an underscore
       {
         if ( (strcasecmp(strrchr(szFile, '.'), ".c10") == 0) )  {
+          strcpy(gpFic[uNbFile].szName,szFile);
+          gpFic[uNbFile].uType = MICRO_FILE;
+          uNbFile++;
+          fileCount++;
+        }
+        if ( (strcasecmp(strrchr(szFile, '.'), ".bin") == 0) )  {
           strcpy(gpFic[uNbFile].szName,szFile);
           gpFic[uNbFile].uType = MICRO_FILE;
           uNbFile++;
@@ -699,7 +705,7 @@ void SetDefaultGameConfig(void)
     myConfig.dpad        = DPAD_NORMAL;                 // Normal DPAD use - mapped to cursor keys
     myConfig.autoLoad    = tape_guess_type();           // Default is to to auto-load games - try to autodetect
     myConfig.gameSpeed   = 0;                           // Default is 100% game speed
-    myConfig.reserved0   = 0;
+    myConfig.videoMemory = VIDEO_4K;                    // Default is 4K of Video Memory
     myConfig.reserved1   = 0;
     myConfig.reserved2   = 0;
     myConfig.reserved3   = 0;
@@ -720,6 +726,50 @@ void SetDefaultGameConfig(void)
     if ( (strcasecmp(strrchr(initial_file, '.'), ".k7") == 0) )
     {
         myConfig.machine = MACHINE_ALICE; // Must be Alice 4K
+    }
+
+    if ( (strcasecmp(strrchr(initial_file, '.'), ".bin") == 0) )
+    {
+        myConfig.machine = MACHINE_MCX32SD; // Must be MCX32-SD
+        myConfig.autoLoad = AUTOLOAD_RUNM;  // And load by issuing RUNM "FILENAME"
+    }
+
+    if (strcasecmp(initial_file, "CHOPLIFT.C10") == 0)
+    {
+        myConfig.machine = MACHINE_MCX32SD; // Must be MCX32-SD
+    }
+    if (strcasecmp(initial_file, "SPATROL.C10") == 0)
+    {
+        myConfig.machine = MACHINE_MCX32SD; // Must be MCX32-SD
+    }
+    if (strcasecmp(initial_file, "1945.C10") == 0)
+    {
+        myConfig.machine = MACHINE_MCX32SD; // Must be MCX32-SD
+    }
+    if (strcasecmp(initial_file, "DEFENDER.C10") == 0)
+    {
+        myConfig.machine = MACHINE_MCX32SD; // Must be MCX32-SD
+    }
+    if (strcasecmp(initial_file, "GALAGOR.C10") == 0)
+    {
+        myConfig.machine = MACHINE_MCX32SD; // Must be MCX32-SD
+    }
+    if (strcasecmp(initial_file, "DAGGORTH.C10") == 0)
+    {
+        myConfig.machine = MACHINE_MCX32SD; // Must be MCX32-SD
+    }
+    if (strcasecmp(initial_file, "SPATROL.C10") == 0)
+    {
+        myConfig.machine = MACHINE_MCX32SD; // Must be MCX32-SD
+    }
+    if (strcasecmp(initial_file, "TUTMCX.C10") == 0)
+    {
+        myConfig.machine = MACHINE_MCX32SD; // Must be MCX32-SD
+    }
+    if (strcasecmp(initial_file, "GEODE.BIN") == 0)
+    {
+        myConfig.machine = MACHINE_MCX32SD; // Must be MCX32-SD
+        myConfig.videoMemory = VIDEO_8K;
     }
 }
 
@@ -797,7 +847,8 @@ const struct options_t Option_Table[2][20] =
     // Game Specific Configuration
     {
         {"MACHINE",        {"MC10 (20K RAM)", "MC10 (32K RAM)", "ALICE (20K)", "MCX-128", "MCX32-SD"},  &myConfig.machine,           5},
-        {"AUTO LOAD",      {"NO", "CLOAD [RUN]", "CLOADM [EXEC]"},                                      &myConfig.autoLoad,          3},
+        {"VIDEO MEM",      {"4K (STANDARD)", "8K (MODIFIED)"},                                          &myConfig.videoMemory,       2},
+        {"AUTO LOAD",      {"NO", "CLOAD [RUN]", "CLOADM [EXEC]", "RUNM [FILENAME]"},                   &myConfig.autoLoad,          4},
         {"GAME SPEED",     {"100%", "110%", "120%", "130%", "90%", "80%"},                              &myConfig.gameSpeed,         6},
         {"NDS D-PAD",      {"NORMAL", "SLIDE-N-GLIDE", "DIAGONALS"},                                    &myConfig.dpad,              3},
         {NULL,             {"",      ""},                                                               NULL,                        1},
@@ -1462,6 +1513,7 @@ void BufferKey(u8 key)
 // ---------------------------------------------------------------------------------------
 void ProcessBufferedKeys(void)
 {
+    u8 key_shift = 0;
     static u8 next_dampen_time = 8;
     static u8 dampen = 0;
     static u8 buf_held = 0;
@@ -1479,6 +1531,12 @@ void ProcessBufferedKeys(void)
             {
                 buf_held = BufferedKeys[BufferedKeysReadIdx];
                 BufferedKeysReadIdx = (BufferedKeysReadIdx+1) % 32;
+                if (buf_held == KBD_SHIFT)
+                {
+                    key_shift = 1;
+                    buf_held = BufferedKeys[BufferedKeysReadIdx];
+                    BufferedKeysReadIdx = (BufferedKeysReadIdx+1) % 32;
+                }
                 next_dampen_time = 8;
                 if (buf_held == 255) {buf_held = 0; kbd_key = 0;}
             }
@@ -1486,6 +1544,7 @@ void ProcessBufferedKeys(void)
             {
                 buf_held = 0x00;
             }
+
             dampen = 0;
         }
     }
@@ -1493,6 +1552,10 @@ void ProcessBufferedKeys(void)
     // See if the shift key should be virtually pressed along with this buffered key...
     if (buf_held)
     {
+        if (key_shift)
+        {
+            kbd_keys[kbd_keys_pressed++] = KBD_SHIFT;
+        }
         kbd_key = buf_held; 
         kbd_keys[kbd_keys_pressed++] = buf_held;
     }

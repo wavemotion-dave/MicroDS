@@ -21,7 +21,7 @@
 #define MAX_FILE_SIZE               (64*1024) // 64K is big enough for any .C10 file
 
 #define MAX_CONFIGS                 1000
-#define CONFIG_VERSION              0x0004
+#define CONFIG_VERSION              0x0005
 
 #define MICRO_FILE                  0x01
 #define DIRECTORY                   0x02
@@ -37,12 +37,16 @@
 #define AUTOLOAD_NONE               0
 #define AUTOLOAD_CLOAD              1
 #define AUTOLOAD_CLOADM             2
+#define AUTOLOAD_RUNM               3
 
 #define MACHINE_20K                 0
 #define MACHINE_32K                 1
 #define MACHINE_ALICE               2
 #define MACHINE_MCX                 3
 #define MACHINE_MCX32SD             4
+
+#define VIDEO_4K                    0
+#define VIDEO_8K                    1
 
 extern unsigned char MC10BASIC[0x2000];
 extern unsigned char MCXBASIC[0x4000];
@@ -99,7 +103,7 @@ struct __attribute__((__packed__)) Config_t
     u8  machine;
     u8  autoLoad;
     u8  gameSpeed;
-    u8  reserved0;
+    u8  videoMemory;
     u8  dpad;
     u8  reserved1;
     u8  reserved2;
@@ -143,6 +147,7 @@ typedef enum
   KBD_X,
   KBD_Y,
   KBD_Z,
+  KBD_0,
   KBD_1,
   KBD_2,
   KBD_3,
@@ -152,7 +157,6 @@ typedef enum
   KBD_7,
   KBD_8,
   KBD_9,
-  KBD_0,
   KBD_ATSIGN,
   KBD_COLON,
   KBD_SEMI,
