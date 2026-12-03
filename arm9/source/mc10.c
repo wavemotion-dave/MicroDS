@@ -49,7 +49,7 @@ void micro_reset(void)
     // --------------------------------------------------
     // Load the MICROCOLOR BASIC or MCXBASIC into memory
     // --------------------------------------------------
-    if ((myConfig.machine == MACHINE_MCX) && bMCX_found)
+    if ((myConfig.machine == MACHINE_MCX) && bMCX128_found)
     {
         mem_load_rom(0xc000, MCXBASIC, sizeof(MCXBASIC));   // MCX ROM takes up all 16K
     }

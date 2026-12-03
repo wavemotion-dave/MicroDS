@@ -12,6 +12,7 @@
 #ifndef __MEM_H__
 #define __MEM_H__
 
+#include <stdbool.h>
 #include  <stdint.h>
 #include  "cpu.h"
 
@@ -57,6 +58,7 @@ extern uint8_t  mcx32_sd_data_read(void);
 extern void     mcx32_sd_control_write(uint8_t data);
 extern void     mcx32_sd_data_write(uint8_t data);
 extern uint8_t  mcx32_sd_process(void);
+extern bool     mcx32_sd_unpack_installer(const char *filename);
 
 // For when we know it's a PC read and won't be registers...
 #define mem_read_pc(addr) (Memory[addr])

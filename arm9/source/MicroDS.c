@@ -81,7 +81,7 @@ u16 timingFrames    __attribute__((section(".dtcm"))) = 0;
 // We must have the MC10 MICROBASIC ROM/BIOS in order to run the emulation
 // ----------------------------------------------------------------------------------
 u8 bBIOS_found      = false;
-u8 bMCX_found       = false;
+u8 bMCX128_found       = false;
 u8 bMCX32SD_found   = false;
 u8 bALICE_found     = false;
 
@@ -816,15 +816,15 @@ ITCM_CODE void MicroDS_main(void)
         
         if (sd_write)
         {
-            if (--sd_write == 0)
+            if (--sd_write == 0) // Clear the icon area
             {
-                DSPrint(0,2,0," ");
-                DSPrint(0,3,0," ");
+                DSPrint(1,2,0," ");
+                DSPrint(1,3,0," ");
             }
-            else
+            else // Lightning Bolt icon...
             {
-                DSPrint(0,2,2,";");
-                DSPrint(0,3,2,"[");
+                DSPrint(1,2,2,";");
+                DSPrint(1,3,2,"[");
             }
         }
 
@@ -1196,7 +1196,7 @@ void LoadBIOSFiles(void)
     // We will look for the various needed BASIC/BIOS roms
     // -----------------------------------------------------
     bBIOS_found = false;
-    bMCX_found = false;
+    bMCX128_found = false;
     bMCX32SD_found = false;
     bALICE_found = false;
 
@@ -1227,15 +1227,19 @@ void LoadBIOSFiles(void)
     if (size) bBIOS_found = true;
 
     // And the optional MCX BASIC rom file
-               size = ReadFileCarefully("mcx.bin",                 MCXBASIC, 0x4000, 0);
-    if (!size) size = ReadFileCarefully("/roms/bios/mcx.bin",      MCXBASIC, 0x4000, 0);
-    if (!size) size = ReadFileCarefully("/data/bios/mcx.bin",      MCXBASIC, 0x4000, 0);
+               size = ReadFileCarefully("mcx128.bin",              MCXBASIC, 0x4000, 0);
+    if (!size) size = ReadFileCarefully("/roms/bios/mcx128.bin",   MCXBASIC, 0x4000, 0);
+    if (!size) size = ReadFileCarefully("/data/bios/mcx128.bin",   MCXBASIC, 0x4000, 0);
+
+    if (!size) size = ReadFileCarefully("mcx128.rom",              MCXBASIC, 0x4000, 0);
+    if (!size) size = ReadFileCarefully("/roms/bios/mcx128.rom",   MCXBASIC, 0x4000, 0);
+    if (!size) size = ReadFileCarefully("/data/bios/mcx128.rom",   MCXBASIC, 0x4000, 0);
 
     if (!size) size = ReadFileCarefully("mcx.rom",                 MCXBASIC, 0x4000, 0);
     if (!size) size = ReadFileCarefully("/roms/bios/mcx.rom",      MCXBASIC, 0x4000, 0);
     if (!size) size = ReadFileCarefully("/data/bios/mcx.rom",      MCXBASIC, 0x4000, 0);
 
-    if (size) bMCX_found = true;
+    if (size) bMCX128_found = true;
 
     // And the optional MCX32-SD rom file
                size = ReadFileCarefully("mcx32-sd.bin",              MCX32SD, 0x20000, 0);
@@ -1249,7 +1253,16 @@ void LoadBIOSFiles(void)
     if (!size) size = ReadFileCarefully("mcx32sd_flash.bin",            MCX32SD, 0x20000, 0);
     if (!size) size = ReadFileCarefully("/roms/bios/mcx32sd_flash.bin", MCX32SD, 0x20000, 0);
     if (!size) size = ReadFileCarefully("/data/bios/mcx32sd_flash.bin", MCX32SD, 0x20000, 0);
-
+    
+    if (!size) // Try looking for the installer
+    {
+        // Look for the MCXBASIC installer file... try to unpack it into mcx32-sd.bin
+        mcx32_sd_unpack_installer("/roms/bios/MCXBASIC 3.1");
+                   size = ReadFileCarefully("mcx32-sd.bin",              MCX32SD, 0x20000, 0);
+        if (!size) size = ReadFileCarefully("/roms/bios/mcx32-sd.bin",   MCX32SD, 0x20000, 0);
+        if (!size) size = ReadFileCarefully("/data/bios/mcx32-sd.bin",   MCX32SD, 0x20000, 0);
+    }
+    
     if (size) bMCX32SD_found = true;
 
     // And the optional ALICE4K rom file

@@ -1,13 +1,37 @@
+// =====================================================================================
+// Copyright (c) 2025-2026 Dave Bernazzani (wavemotion-dave)
+//
+// Copying and distribution of this emulator, its source code and associated
+// readme files, with or without modification, are permitted in any medium without
+// royalty provided this copyright notice is used and wavemotion-dave and eyalabraham
+// (Dragon 32 emu core) are thanked profusely.
+//
+// The Micro-DS emulator is offered as-is, without any warranty. Please see readme.md
+//
+//
+// This entire file was produced with Copilot (free Github edition).
+// =====================================================================================
+
+
 /*
  * MCX32-SD mailbox and SD-card file service.
  *
  * The mailbox protocol and BASIC file formats are adapted from the
  * public-domain VMC10 for Linux implementation in Extras/vmc10-linux-main.
+ * 
+ * This file also contains the C implementation of  the MCX32-SD 3.1 Installer Unpack
+ * which was gleaned from the Python Script in the aforementioned VMC10 emulator.
+ * 
+ * Those two things were graciously placed into the Public Domain by the author
+ * of vmc10-linux: Mark Abene (phiber1).
  */
+ 
+ 
 #include <ctype.h>
 #include <dirent.h>
 #include <errno.h>
 #include <limits.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -20,13 +44,82 @@
 
 #define SD_MAX_OPEN_FILES  5
 #define SD_HANDLE_COUNT    16
-#define SD_MAX_FILE_SIZE   32768
+#define SD_MAX_FILE_SIZE   (48*1024)
 #define SD_OUTPUT_SIZE     (SD_MAX_FILE_SIZE + 2)
 #define SD_PATH_SIZE       256
 #define SD_NAME_SIZE       256
 #define BASIC_START        0x4346
 
+#define MCX32_SD_BANK_SIZE      0x2000
+#define MCX32_SD_INSTALLER_SIZE (7 * MCX32_SD_BANK_SIZE)
+#define MCX32_SD_FLASH_BANKS    16
+
 u8 sd_write = 0;
+
+bool mcx32_sd_unpack_installer(const char *filename)
+{
+    FILE *installer_file = NULL;
+    FILE *flash_file = NULL;
+    uint8_t *installer = NULL;
+    bool ok = false;
+    long installer_size;
+
+    if (!filename || !filename[0]) return false;
+
+    installer_file = fopen(filename, "rb");
+    if (!installer_file) goto done;
+    if (fseek(installer_file, 0, SEEK_END) != 0) goto done;
+    installer_size = ftell(installer_file);
+    if (installer_size != MCX32_SD_INSTALLER_SIZE ||
+        fseek(installer_file, 0, SEEK_SET) != 0)
+        goto done;
+
+    installer = malloc(MCX32_SD_INSTALLER_SIZE);
+    if (!installer) goto done;
+    if (fread(installer, 1, MCX32_SD_INSTALLER_SIZE, installer_file) !=
+        MCX32_SD_INSTALLER_SIZE)
+        goto done;
+    if (fclose(installer_file) != 0) {
+        installer_file = NULL;
+        goto done;
+    }
+    installer_file = NULL;
+
+    if (installer[6 * MCX32_SD_BANK_SIZE] != 0x7e ||
+        installer[6 * MCX32_SD_BANK_SIZE + 1] != 0x27 ||
+        installer[6 * MCX32_SD_BANK_SIZE + 2] != 0xed ||
+        installer[MCX32_SD_INSTALLER_SIZE - 2] != 0x2b ||
+        installer[MCX32_SD_INSTALLER_SIZE - 1] != 0x00 ||
+        memcmp(installer + MCX32_SD_BANK_SIZE, "MX4K", 4) != 0 ||
+        memcmp(installer + 2 * MCX32_SD_BANK_SIZE + 0x45, "MX10", 4) != 0)
+        goto done;
+
+    flash_file = fopen("/roms/bios/mcx32-sd.bin", "wb");
+    if (!flash_file) goto done;
+
+    if (fwrite(installer + 6 * MCX32_SD_BANK_SIZE, 1,
+               MCX32_SD_BANK_SIZE, flash_file) != MCX32_SD_BANK_SIZE)
+        goto done;
+    for (int bank = 1; bank <= 5; bank++) {
+        if (fwrite(installer + bank * MCX32_SD_BANK_SIZE, 1,
+                   MCX32_SD_BANK_SIZE, flash_file) != MCX32_SD_BANK_SIZE)
+            goto done;
+    }
+
+    memset(installer, 0xff, MCX32_SD_BANK_SIZE);
+    for (int bank = 6; bank < MCX32_SD_FLASH_BANKS; bank++) {
+        if (fwrite(installer, 1, MCX32_SD_BANK_SIZE, flash_file) !=
+            MCX32_SD_BANK_SIZE)
+            goto done;
+    }
+    ok = true;
+
+done:
+    if (flash_file && fclose(flash_file) != 0) ok = false;
+    if (installer_file && fclose(installer_file) != 0) ok = false;
+    free(installer);
+    return ok;
+}
 
 enum {
     SD_E_FC = 8, SD_E_IO = 34, SD_E_FD = 50, SD_E_AO = 52,

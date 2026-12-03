@@ -754,6 +754,10 @@ void SetDefaultGameConfig(void)
     {
         myConfig.machine = MACHINE_MCX32SD; // Must be MCX32-SD
     }
+    if (strcasecmp(initial_file, "SABOTAGE.C10") == 0)
+    {
+        myConfig.machine = MACHINE_MCX32SD; // Must be MCX32-SD
+    }    
     if (strcasecmp(initial_file, "DAGGORTH.C10") == 0)
     {
         myConfig.machine = MACHINE_MCX32SD; // Must be MCX32-SD
@@ -767,6 +771,11 @@ void SetDefaultGameConfig(void)
         myConfig.machine = MACHINE_MCX32SD; // Must be MCX32-SD
     }
     if (strcasecmp(initial_file, "GEODE.BIN") == 0)
+    {
+        myConfig.machine = MACHINE_MCX32SD; // Must be MCX32-SD
+        myConfig.videoMemory = VIDEO_8K;
+    }
+    if (strcasecmp(initial_file, "STARFALL.BIN") == 0)
     {
         myConfig.machine = MACHINE_MCX32SD; // Must be MCX32-SD
         myConfig.videoMemory = VIDEO_8K;

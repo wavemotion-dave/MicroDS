@@ -52,7 +52,7 @@ extern int bg0, bg1, bg0b, bg1b;
 extern u32 file_size;
 extern u8 bottom_screen;
 extern u8 shift_key, ctrl_key;
-extern u8 bMCX_found;
+extern u8 bMCX128_found;
 extern u8 bMCX32SD_found;
 extern u8 bALICE_found;
 extern u8 sd_write;

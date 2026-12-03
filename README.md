@@ -80,9 +80,15 @@ Optionally you can include ALICE4K.ROM (CRC32 of f876abe9) for Alice 4K emulatio
 MCX-128 and MCX32-SD Emulation:
 -----------------------
 
-Optionally you can include MCX.BIN or MCX.ROM (CRC32 of 11202e4b) for MCX-128 emulation.
+The MCX-128 was an add-on expansion for the MC-10 released in 2015 by Darren Atkinson.
+The MCX32-SD was an add-on expansion for the MC-10 released in 2020 by Darren Atkinson.
 
-TBD!!! MCX32-SD binary....
+For MCX-128 use: in the /roms/BIOS directory, you can include MCX128.BIN or MCX128.ROM (CRC32 of 11202e4b) for MCX-128 emulation.
+
+For MCX32-SD use: the 128K MCX32-SD binary file named "mcx32-sd.bin" needs to be included as well in the same /roms/BIOS directory. As this file is not easy to come
+by, you can simply drop the unzipped (57K) "MCXBASIC 3.1" installer file directly from the designer's MCX Wares website: https://mcxwares.blogspot.com/
+
+The next time you run the Micro-DS emulator, it will unpack that "MCXBASIC 3.1" file in /roms/BIOS into the proper 128K binary: mcx32-sd.bin
 
 The MCX-128 and MCX32-SD design, hardware, firmware and MCX BASIC are the work of Darren Atkinson and those copyrights remain his.
 
@@ -114,6 +120,9 @@ You can press the START button to automatically issue the load command once you'
 Configuration Options :
 -----------------------
 MicroDS includes global options (applied to the emulator as a whole and all games) and game-specific options (applied to just the one game file that was loaded).
+
+By default, the emulated machine is an MC-10 with the 16K RAM expansion (so 20K RAM total) which, while not the "stock 4K machine" is a very common configuration out in the wild. 
+
 
 Key Mapping Options :
 -----------------------
@@ -149,7 +158,7 @@ emulation will not be sufficient. This may be improved someday - but for now, it
 
 MCX32-SD:
 ---------
-MCX32-SD mode emulates the SD-card controller registers and MCX BASIC file commands. The directory containing the selected game acts as the card root. It supports `.BAS`, `.BIN`, `.ARY`, `.SCR`, `.DAT`, and `.C10`/`.K7` cassette-format files; BASIC and cassette files are converted as needed. File transfers are limited to 8K. WAV files are not supported.
+MCX32-SD mode emulates the SD-card controller registers and MCX BASIC file commands. The directory containing the selected game acts as the card root. It supports `.BAS`, `.BIN`, `.ARY`, `.SCR`, `.DAT`, and `.C10`/`.K7` cassette-format files; BASIC and cassette files are converted as needed. File transfers are limited to 8K. WAV files are not supported. Flash writes are not supported.
 
 Known Issues and Limitations:
 -----------------------
