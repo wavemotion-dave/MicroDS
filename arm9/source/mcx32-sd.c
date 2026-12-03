@@ -7,6 +7,7 @@
 #include <ctype.h>
 #include <dirent.h>
 #include <errno.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -17,10 +18,11 @@
 #include "mem.h"
 #include "MicroUtils.h"
 
-#define SD_MAX_FILES       16
+#define SD_MAX_OPEN_FILES  5
+#define SD_HANDLE_COUNT    16
 #define SD_MAX_FILE_SIZE   32768
 #define SD_OUTPUT_SIZE     (SD_MAX_FILE_SIZE + 2)
-#define SD_PATH_SIZE       1024
+#define SD_PATH_SIZE       256
 #define SD_NAME_SIZE       256
 #define BASIC_START        0x4346
 
@@ -41,27 +43,182 @@ typedef struct {
     FILE *stream;
     char path[SD_PATH_SIZE * 2];
     bool truncate_pending;
+    bool open;
+    bool writable;
+    long position;
+    bool write_pending;
+    int write_buffer_slot;
+    size_t write_buffer_len;
+    long write_buffer_offset;
 } sd_handle;
 
 static uint8_t sd_output[SD_OUTPUT_SIZE];
 static uint8_t sd_input[SD_MAX_FILE_SIZE];
 static uint8_t sd_file_data[SD_MAX_FILE_SIZE];
 static uint8_t sd_work[SD_MAX_FILE_SIZE];
+static uint8_t sd_write_buffers[SD_MAX_OPEN_FILES][SD_MAX_FILE_SIZE];
+static bool sd_write_buffer_used[SD_MAX_OPEN_FILES];
 static size_t sd_output_len, sd_output_pos, sd_input_len, sd_input_need;
+static int sd_open_file_count;
 static int sd_state, sd_error, sd_name_len, sd_name2_len, sd_header_len, sd_arg_len;
 static uint8_t sd_prefix, sd_letter, sd_trailer, sd_file;
 static uint8_t sd_header[6];
 static uint32_t sd_arg;
 static char sd_name[SD_NAME_SIZE], sd_name2[SD_NAME_SIZE];
 static char sd_root[SD_PATH_SIZE], sd_cwd[SD_PATH_SIZE], sd_progdir[SD_PATH_SIZE];
-static sd_handle sd_handles[SD_MAX_FILES];
+static sd_handle sd_handles[SD_HANDLE_COUNT];
 
 static char sd_token_storage[1024];
 static const char *sd_tokens[128];
 
+static bool sd_flush_write_buffer(sd_handle *handle);
+static bool sd_flush_write_buffers(void);
+
+static int sd_allocate_write_buffer(void)
+{
+    for (int i = 0; i < SD_MAX_OPEN_FILES; i++) {
+        if (!sd_write_buffer_used[i]) {
+            sd_write_buffer_used[i] = true;
+            return i;
+        }
+    }
+    return -1;
+}
+
 static void sd_fail(int code)
 {
     sd_error = code;
+}
+
+static bool sd_open_handle_stream(sd_handle *handle)
+{
+    if (!handle->open) return false;
+    if (handle->stream) return true;
+
+    FILE *file = fopen(handle->path, handle->writable ? "r+b" : "rb");
+    if (!file) { sd_fail(SD_E_WP); return false; }
+    if (fseek(file, handle->position, SEEK_SET) != 0) {
+        fclose(file);
+        sd_fail(SD_E_IE);
+        return false;
+    }
+    handle->stream = file;
+    return true;
+}
+
+static bool sd_queue_write(int index, const uint8_t *data, size_t length)
+{
+    sd_handle *handle = &sd_handles[index];
+    if (!handle->open) { sd_fail(SD_E_NO); return false; }
+    if (!handle->writable) { sd_fail(SD_E_DF); return false; }
+
+    for (int i = 0; i < SD_HANDLE_COUNT; i++) {
+        sd_handle *other = &sd_handles[i];
+        if (i != index && other->write_pending &&
+            !strcasecmp(other->path, handle->path) &&
+            !sd_flush_write_buffer(other)) return false;
+    }
+
+    if (handle->write_pending &&
+        length > SD_MAX_FILE_SIZE - handle->write_buffer_len &&
+        !sd_flush_write_buffer(handle)) return false;
+
+    if (!handle->write_pending) {
+        if (!sd_open_handle_stream(handle)) return false;
+        long offset = handle->truncate_pending ? 0 : ftell(handle->stream);
+        if (offset < 0) { sd_fail(SD_E_IE); return false; }
+        int buffer_slot = sd_allocate_write_buffer();
+        if (buffer_slot < 0) { sd_fail(SD_E_FC); return false; }
+        if (fclose(handle->stream) != 0) {
+            handle->stream = NULL;
+            sd_write_buffer_used[buffer_slot] = false;
+            sd_fail(SD_E_WP);
+            return false;
+        }
+        handle->stream = NULL;
+        handle->write_pending = true;
+        handle->write_buffer_slot = buffer_slot;
+        handle->write_buffer_offset = offset;
+        handle->write_buffer_len = 0;
+        handle->position = offset;
+    }
+
+    if (length > SD_MAX_FILE_SIZE - handle->write_buffer_len ||
+        handle->write_buffer_offset > LONG_MAX - (long)handle->write_buffer_len ||
+        length > (size_t)(LONG_MAX - handle->write_buffer_offset -
+                          (long)handle->write_buffer_len)) {
+        sd_fail(SD_E_FS);
+        return false;
+    }
+    if (length)
+        memcpy(sd_write_buffers[handle->write_buffer_slot] + handle->write_buffer_len,
+               data, length);
+    handle->write_buffer_len += length;
+    handle->position = handle->write_buffer_offset + (long)handle->write_buffer_len;
+    sd_write = 40;
+    return true;
+}
+
+static bool sd_flush_write_buffer(sd_handle *handle)
+{
+    if (!handle->write_pending) return true;
+    if (!handle->open || !handle->writable) { sd_fail(SD_E_DF); return false; }
+
+    for (int i = 0; i < SD_HANDLE_COUNT; i++) {
+        sd_handle *other = &sd_handles[i];
+        if (other != handle && other->open && other->stream &&
+            !strcasecmp(other->path, handle->path)) {
+            long position = ftell(other->stream);
+            if (position < 0) { sd_fail(SD_E_IE); return false; }
+            if (fclose(other->stream) != 0) {
+                other->stream = NULL;
+                sd_fail(SD_E_WP);
+                return false;
+            }
+            other->stream = NULL;
+            other->position = position;
+        }
+    }
+
+    FILE *file = fopen(handle->path, handle->truncate_pending ? "wb+" : "r+b");
+    if (!file) { sd_fail(SD_E_WP); return false; }
+    handle->truncate_pending = false;
+
+    bool ok = fseek(file, handle->write_buffer_offset, SEEK_SET) == 0;
+    if (ok && handle->write_buffer_len &&
+        fwrite(sd_write_buffers[handle->write_buffer_slot], 1, handle->write_buffer_len, file) !=
+            handle->write_buffer_len)
+        ok = false;
+    if (fclose(file) != 0) ok = false;
+    if (!ok) { sd_fail(SD_E_DF); return false; }
+
+    handle->write_pending = false;
+    sd_write_buffer_used[handle->write_buffer_slot] = false;
+    handle->write_buffer_slot = -1;
+    handle->write_buffer_len = 0;
+    handle->write_buffer_offset = 0;
+    return true;
+}
+
+static bool sd_flush_write_buffers(void)
+{
+    bool ok = true;
+    for (int i = 0; i < SD_HANDLE_COUNT; i++) {
+        if (!sd_flush_write_buffer(&sd_handles[i])) ok = false;
+    }
+    return ok;
+}
+
+static bool sd_flush_handle_writes(sd_handle *handle)
+{
+    if (!handle->open) return true;
+    for (int i = 0; i < SD_HANDLE_COUNT; i++) {
+        sd_handle *other = &sd_handles[i];
+        if (other->write_pending &&
+            (other == handle || !strcasecmp(other->path, handle->path)) &&
+            !sd_flush_write_buffer(other)) return false;
+    }
+    return true;
 }
 
 static void sd_out_clear(void)
@@ -624,24 +781,33 @@ static void sd_cmd_create(void)
 static void sd_cmd_open(void)
 {
     int index = sd_trailer & 0x0F;
-    if (index >= SD_MAX_FILES) { sd_fail(SD_E_FC); return; }
-    if (sd_handles[index].stream) { sd_fail(SD_E_AO); return; }
+    if (index >= SD_HANDLE_COUNT) { sd_fail(SD_E_FC); return; }
+    if (sd_handles[index].open) { sd_fail(SD_E_AO); return; }
+    if (sd_open_file_count >= SD_MAX_OPEN_FILES) { sd_fail(SD_E_FC); return; }
     static const char *const extensions[] = {".DAT", NULL};
     static char path[SD_PATH_SIZE * 2];
     if (!sd_find_file(sd_name, extensions, path, sizeof(path))) { sd_fail(SD_E_NE); return; }
     FILE *file = fopen(path, "r+b");
+    bool writable = file != NULL;
     if (!file) file = fopen(path, "rb");
     if (!file) { sd_fail(SD_E_WP); return; }
+    memset(&sd_handles[index], 0, sizeof(sd_handles[index]));
     sd_handles[index].stream = file;
     sd_handles[index].truncate_pending = true;
+    sd_handles[index].open = true;
+    sd_handles[index].writable = writable;
+    sd_handles[index].write_buffer_slot = -1;
     snprintf(sd_handles[index].path, sizeof(sd_handles[index].path), "%s", path);
+    sd_open_file_count++;
 }
 
 static void sd_close_file(int index, bool truncate)
 {
     sd_handle *handle = &sd_handles[index];
-    if (!handle->stream) return;
+    if (!handle->open) return;
+    if (handle->write_pending && !sd_flush_write_buffer(handle)) return;
     if (truncate) {
+        if (!sd_open_handle_stream(handle)) return;
         if (handle->truncate_pending) {
             fclose(handle->stream);
             handle->stream = fopen(handle->path, "wb+");
@@ -652,60 +818,66 @@ static void sd_close_file(int index, bool truncate)
         long position = ftell(handle->stream);
         if (position >= 0 && ftruncate(fileno(handle->stream), position) != 0) sd_fail(SD_E_WP);
     }
-    if (fclose(handle->stream) != 0) sd_fail(SD_E_WP);
+    if (handle->stream && fclose(handle->stream) != 0) sd_fail(SD_E_WP);
     memset(handle, 0, sizeof(*handle));
+    handle->write_buffer_slot = -1;
+    sd_open_file_count--;
 }
 
 static void sd_cmd_handle(void)
 {
     int index = sd_file & 0x0F;
+    if (index >= SD_HANDLE_COUNT) { sd_fail(SD_E_FC); return; }
     sd_handle *handle = &sd_handles[index];
-    FILE *file = handle->stream;
+    if (sd_letter != 'W' && !sd_flush_handle_writes(handle)) return;
     switch (sd_letter) {
         case 'D': sd_close_file(index, false); return;
         case 'E': sd_close_file(index, true); return;
-        case 'F': if (file && fflush(file) != 0) sd_fail(SD_E_WP); return;
+        case 'F':
+            if (handle->open && sd_open_handle_stream(handle) &&
+                fflush(handle->stream) != 0) sd_fail(SD_E_WP);
+            return;
         default: break;
     }
-    if (!file) { sd_fail(SD_E_NO); return; }
+    if (!handle->open) { sd_fail(SD_E_NO); return; }
 
     switch (sd_letter) {
         case 'R':
         case 'T': {
+            if (!sd_open_handle_stream(handle)) return;
             size_t wanted = sd_arg & 0xFFFF;
             if (wanted > sizeof(sd_output) - sd_output_len) { sd_fail(SD_E_FC); return; }
-            size_t read_count = fread(sd_output + sd_output_len, 1, wanted, file);
+            size_t read_count = fread(sd_output + sd_output_len, 1, wanted, handle->stream);
             sd_output_len += read_count;
-            if (ferror(file)) sd_fail(SD_E_IO);
+            long position = ftell(handle->stream);
+            if (position >= 0) handle->position = position;
+            if (ferror(handle->stream)) sd_fail(SD_E_IO);
             else if (read_count < wanted) sd_fail(SD_E_IE);
             return;
         }
         case 'W':
-            if (handle->truncate_pending) {
-                fclose(file);
-                file = fopen(handle->path, "wb+");
-                handle->stream = file;
-                handle->truncate_pending = false;
-                if (!file) { sd_fail(SD_E_WP); return; }
-            }
-            if (fwrite(sd_input, 1, sd_input_len, file) != sd_input_len) sd_fail(SD_E_DF);
-            sd_write = 40;
+            sd_queue_write(index, sd_input, sd_input_len);
             return;
         case 'P': {
+            if (!sd_open_handle_stream(handle)) return;
             handle->truncate_pending = false;
-            if (fseek(file, 0, SEEK_END) != 0) { sd_fail(SD_E_IE); return; }
-            long end = ftell(file);
+            if (fseek(handle->stream, 0, SEEK_END) != 0) { sd_fail(SD_E_IE); return; }
+            long end = ftell(handle->stream);
             if (end < 0) { sd_fail(SD_E_IE); return; }
             if (sd_arg == 0xFFFFFFFFu || sd_arg > (uint32_t)end) {
-                if (fseek(file, end, SEEK_SET) != 0) sd_fail(SD_E_IE);
+                if (fseek(handle->stream, end, SEEK_SET) != 0) sd_fail(SD_E_IE);
                 else sd_fail(SD_E_IE);
-            } else if (fseek(file, (long)sd_arg, SEEK_SET) != 0) {
+            } else if (fseek(handle->stream, (long)sd_arg, SEEK_SET) != 0) {
                 sd_fail(SD_E_IE);
             }
+            long position = ftell(handle->stream);
+            if (position >= 0) handle->position = position;
             return;
         }
         case 'Z':
-            if (fflush(file) != 0 || ftruncate(fileno(file), (off_t)sd_arg) != 0)
+            if (!sd_open_handle_stream(handle)) return;
+            if (fflush(handle->stream) != 0 ||
+                ftruncate(fileno(handle->stream), (off_t)sd_arg) != 0)
                 sd_fail(SD_E_WP);
             return;
         default:
@@ -715,6 +887,7 @@ static void sd_cmd_handle(void)
 
 static void sd_cmd_path(void)
 {
+    if (!sd_flush_write_buffers()) return;
     sd_name[sd_name_len] = '\0';
     sd_name2[sd_name2_len] = '\0';
     switch (sd_letter) {
@@ -840,6 +1013,13 @@ uint8_t mcx32_sd_data_read(void)
     return (uint8_t)sd_error;
 }
 
+uint8_t mcx32_sd_process(void)
+{
+    if (!sd_write || --sd_write) return 0;
+    if (!sd_flush_write_buffers()) sd_write = 40;
+    return 1;
+}
+
 void mcx32_sd_control_write(uint8_t data)
 {
     if (data & 0x80) {
@@ -935,13 +1115,20 @@ void mcx32_sd_data_write(uint8_t data)
 
 void mcx32_sd_reset(void)
 {
-    for (int i = 0; i < SD_MAX_FILES; i++) {
+    bool flushed = sd_flush_write_buffers();
+    for (int i = 0; i < SD_HANDLE_COUNT; i++) {
+        if (sd_handles[i].write_pending) continue;
         if (sd_handles[i].stream) fclose(sd_handles[i].stream);
         memset(&sd_handles[i], 0, sizeof(sd_handles[i]));
+        sd_handles[i].write_buffer_slot = -1;
     }
+    sd_open_file_count = 0;
+    for (int i = 0; i < SD_HANDLE_COUNT; i++)
+        if (sd_handles[i].open) sd_open_file_count++;
     sd_out_clear();
     sd_state = SD_IDLE;
-    sd_error = 0;
+    if (flushed) sd_error = 0;
+    sd_write = flushed ? 0 : 40;
     sd_input_len = sd_input_need = 0;
     sd_cwd[0] = '\0';
     sd_progdir[0] = '\0';

@@ -75,9 +75,16 @@ BIOS/BASIC Files Needed :
 You will need the MICROBASIC ROM which must be named either MC10.BIN or MC10.ROM (CRC32 of 11fda97e -- same file, just 
 different naming conventions) and it must be placed in the same directory as the emulator or else /roms/bios
 
+Optionally you can include ALICE4K.ROM (CRC32 of f876abe9) for Alice 4K emulation. This will allow you to load .k7 tape files.
+
+MCX-128 and MCX32-SD Emulation:
+-----------------------
+
 Optionally you can include MCX.BIN or MCX.ROM (CRC32 of 11202e4b) for MCX-128 emulation.
 
-Optionally you can include ALICE4K.ROM (CRC32 of f876abe9) for Alice 4K emulation. This will allow you to load .k7 tape files.
+TBD!!! MCX32-SD binary....
+
+The MCX-128 and MCX32-SD design, hardware, firmware and MCX BASIC are the work of Darren Atkinson and those copyrights remain his.
 
 Loading Games :
 -----------------------

@@ -123,15 +123,7 @@ void    set_cc(uint8_t value);
  */
 cpu_state_t cpu  __attribute__((section(".dtcm")));
 
-struct cc_t
-{
-    uint8_t c;
-    uint8_t v;
-    uint8_t z;
-    uint8_t n;
-    uint8_t i;
-    uint8_t h;
-} cc __attribute__((section(".dtcm")));
+struct cc_t cc __attribute__((section(".dtcm")));
 
 int cpu_cycle_deficit    __attribute__((section(".dtcm"))) = 0;
 
@@ -308,7 +300,7 @@ ITCM_CODE void cpu_run(void)
                 cpu.pc = (mem_read(VEC_OCF) << 8) + mem_read(VEC_OCF+1);
             }
         }
-
+        
         // Fetch the OP Code directly from memory
         op_code = mem_read_pc(cpu.pc++);
 
@@ -324,13 +316,11 @@ ITCM_CODE void cpu_run(void)
             // Counters and clocks... this is where we handle the CPU timer
             // module with the free-running timer counter and a compare reg.
             // --------------------------------------------------------------
-            if (cpu.counter < cpu.compare)
+            if ((uint16_t)(cpu.compare - cpu.counter - 1) < machine_code[op_code].cycles)
             {
-                if ((cpu.counter + machine_code[op_code].cycles) >= cpu.compare)
-                {
-                    Memory[0x08] |= TCSR_OCF;
-                }
+                Memory[0x08] |= TCSR_OCF;
             }
+
             cpu.counter += machine_code[op_code].cycles;
             if (cpu.counter & 0xFFFF0000) // Overflow
             {

@@ -75,6 +75,9 @@ void micro_reset(void)
     cpu_check_reset();
 }
 
+typedef struct { uint8_t tcsr, i, f80; uint16_t ocr, cnt; } fr_t;
+fr_t    fr_log[16];
+uint8_t fr_idx = 0;
 
 // -------------------------------------------------------------------------
 // Run the emulation for exactly 1 scanline of Audio and CPU. When we reach
@@ -100,7 +103,7 @@ ITCM_CODE u32 micro_run(void)
     {
         vdg_render();               // Draw the frame
         micro_line = 0;             // Back to the top
-        cpu_cycle_deficit = 0;   // Reset cycles per line
+        cpu_cycle_deficit = 0;      // Reset cycles per line
         return 1;                   // End of frame
     }
 

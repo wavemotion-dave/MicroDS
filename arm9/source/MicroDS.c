@@ -340,7 +340,7 @@ void ShowDebugger(void)
 // The status line shows the status of the Emulation System
 // on the top line of the bottom DS display.
 // ------------------------------------------------------------
-ITCM_CODE void DisplayStatusLine(void)
+void DisplayStatusLine(void)
 {
     if (shift_key)
     {

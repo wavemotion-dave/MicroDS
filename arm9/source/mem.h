@@ -29,6 +29,7 @@ extern uint8_t  mcx_sd_bank_c000;
 extern uint8_t  mcx_sd_bank_e000;
 extern uint32_t io_start;
 extern uint8_t  cpu_timer_control;
+extern uint8_t  remap_enabled;
 
 // These are for Register at Memory[8]
 #define TCSR_OLVL   0x01  // Output Level
@@ -47,14 +48,15 @@ extern void     cpu_reg_write(int address, int data);
 extern uint8_t  cpu_reg_read(int address);
 extern uint8_t  read_kbd_lo(void);
 extern uint8_t  read_kbd_hi(void);
-extern uint8_t  unmapped_memory_read(int address);
-extern void     unmapped_memory_write(int address, int data);
+extern uint8_t  read_mem_slow(int address);
+extern void     write_mem_slow(int address, int data);
 extern void     io_write(int address, int data);
 extern void     mcx32_sd_reset(void);
 extern uint8_t  mcx32_sd_status(void);
 extern uint8_t  mcx32_sd_data_read(void);
 extern void     mcx32_sd_control_write(uint8_t data);
 extern void     mcx32_sd_data_write(uint8_t data);
+extern uint8_t  mcx32_sd_process(void);
 
 // For when we know it's a PC read and won't be registers...
 #define mem_read_pc(addr) (Memory[addr])
@@ -72,7 +74,7 @@ inline __attribute__((always_inline)) uint8_t mem_read(int address)
     if (address & 0xFFE0)
     {
         if (address >= io_start && address <= 0xbfff) return read_kbd_hi();
-        else if (address > 0x100 && address < 0x4000) return unmapped_memory_read(address); // Unmapped region returns floating bus address 
+        else if (address > 0x100 && address < 0x4000) return read_mem_slow(address);
         return Memory[address];
     }
     else // Within the first  bytes, we're in the CPU register area
@@ -108,7 +110,7 @@ inline __attribute__((always_inline)) void mem_write(int address, int data)
          {
             Memory[address] = (uint8_t) data;
          }
-         else unmapped_memory_write(address, data); // MCX and MCX-SD might allow writes here
+         else write_mem_slow(address, data); // MCX and MCX-SD might allow writes here or maybe Shadow RAM
     }
     else cpu_reg_write(address, data);
 }

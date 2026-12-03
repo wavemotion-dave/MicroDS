@@ -42,7 +42,10 @@ uint8_t mcx_rom_bank          __attribute__((section(".dtcm"))) = 0x00;   // For
 uint8_t mcx_sd_bank_c000      __attribute__((section(".dtcm"))) = 0x00;   // For management of MCX32-SD ROM banking
 uint8_t mcx_sd_bank_e000      __attribute__((section(".dtcm"))) = 0x00;   // For management of MCX32-SD ROM banking
 
-uint8_t Memory_MCX[0x1000]    __attribute__((section(".dtcm")));          // Used to manage the 4K video buffer on an alternate MCX page of memory
+uint8_t remap_enabled         __attribute__((section(".dtcm"))) = 0;      // For MCX32-SD remap of BASIC vars
+uint8_t tcsr_armed __attribute__((section(".dtcm"))) = 0;  // Flags (OCF/TOF) that were set when TCSR was last read
+
+uint8_t Memory_MCX[0x1000];   // Used to manage the 4K video buffer on an alternate MCX page of memory
 
 /*------------------------------------------------
  * mem_init()
@@ -55,13 +58,13 @@ void mem_init(void)
 {
     for (int addr = 0; addr < MEMORY_SIZE; addr++ )
     {
-        Memory[addr] = 0x00;
+        Memory[addr] = 0xFF;
         Memory_MCX[addr & 0xFFF] = 0x00;
 
-        if (addr < 0x100)                    Memory[addr] = 0x00;
-        if (addr >= 0x100 && addr < 0x4000)  Memory[addr] = 0xFF;
-        if (addr >= 0x4000 && addr < 0x9000) Memory[addr] = 0x00;
+        if (addr >= 0x0000 && addr < 0x2000) Memory[addr] = 0x00;
+        if (addr >= 0x4000 && addr < 0xB000) Memory[addr] = 0x00;
     }
+    Memory[0xBFFF] = 0x00;
 
     // ----------------------------------------------------------
     // Default machine is 20K (4K internal + 16K RAM expansion)
@@ -78,6 +81,10 @@ void mem_init(void)
     mcx_sd_bank_e000 = 0x00;
 
     counter_read_latch = 0x00;
+    
+    remap_enabled = 0;
+    
+    tcsr_armed = 0;
 
     mcx32_sd_reset();
 }
@@ -234,10 +241,17 @@ ITCM_CODE uint8_t read_kbd_hi(void)
 // that is normally unmapped. This generally returns the low
 // byte of the address so accessed - essentially a floating bus.
 // --------------------------------------------------------------
-ITCM_CODE uint8_t unmapped_memory_read(int address)
+ITCM_CODE uint8_t read_mem_slow(int address)
 {
-    if (myConfig.machine == MACHINE_MCX || myConfig.machine == MACHINE_MCX32SD) return Memory[address];
-    return (address & 0xFF);
+    // -----------------------------------------------------
+    // We allow any reads from the MCX-equipped machines... 
+    // -----------------------------------------------------
+    if (myConfig.machine == MACHINE_MCX || myConfig.machine == MACHINE_MCX32SD)
+    {
+        return Memory[address];
+    }
+    
+    return (address & 0xFF); // Floating bus...
 }
 
 
@@ -245,7 +259,7 @@ ITCM_CODE uint8_t unmapped_memory_read(int address)
 // This is called whenever unmapped memory is written to. Peripherals such
 // as the MCX might map RAM into these nooks-and-crannies in the MC-10 system.
 // ----------------------------------------------------------------------------
-ITCM_CODE void unmapped_memory_write(int address, int data)
+ITCM_CODE void write_mem_slow(int address, int data)
 {
     if (myConfig.machine == MACHINE_MCX || myConfig.machine == MACHINE_MCX32SD)
     {
@@ -253,7 +267,13 @@ ITCM_CODE void unmapped_memory_write(int address, int data)
         // Never allow writes to the ROM area - and we
         // don't yet support banking of RAM in this region.
         // -------------------------------------------------
-        if (address < 0xC000) Memory[address] = data;
+        u8 allow_write = 1;
+        
+        // Don't allow writes to either the main BASIC ROM area or the BIOS ROM area...
+        if (address >= 0xB000) allow_write = 0;
+        if ((address >= 0x2000) && (address <= 0x3FFF)) allow_write = 0;
+        
+        if (allow_write)  Memory[address] = data;
     }
 }
 
@@ -397,7 +417,7 @@ ITCM_CODE void io_write(int address, int data)
 
 ITCM_CODE void cpu_reg_write(int address, int data)
 {
-    if (address > 0x1F) unmapped_memory_write(address, data);
+    if (address > 0x1F) write_mem_slow(address, data);
     
     switch (address)
     {
@@ -441,25 +461,33 @@ ITCM_CODE void cpu_reg_write(int address, int data)
             break;  // The counter is read-only except for the specific write to the high byte directly above
 
         case 0x0B:  // Compare High Byte
-            Memory[0x08] &= ~TCSR_OCF;
+            if (tcsr_armed & TCSR_OCF)   // Only clears OCF if TCSR was read while OCF was set
+            {
+                Memory[0x08] &= ~TCSR_OCF;
+                tcsr_armed   &= ~TCSR_OCF;
+            }
             cpu.compare &= 0x00FF;
             cpu.compare |= (uint16_t)data << 8;
             Memory[address] = data;
-            break;
+            break;            
 
         case 0x0C:  // Compare Low Byte
-            Memory[0x08] &= ~TCSR_OCF;
+            if (tcsr_armed & TCSR_OCF)   // Only clears OCF if TCSR was read while OCF was set
+            {
+                Memory[0x08] &= ~TCSR_OCF;
+                tcsr_armed   &= ~TCSR_OCF;
+            }
             cpu.compare &= 0xFF00;
             cpu.compare |= data;
             Memory[address] = data;
-            break;
+            break;            
         
         case 0x1E:
-            debug[0xE]++;
+            remap_enabled = 0;
             break;
             
         case 0x1F:
-            debug[0xF]++;
+            remap_enabled = (myConfig.machine == MACHINE_MCX32SD) ? 1:0;
             break;
 
         default:
@@ -474,7 +502,7 @@ ITCM_CODE void cpu_reg_write(int address, int data)
 // --------------------------------------------------------------------------
 ITCM_CODE uint8_t cpu_reg_read(int address)
 {
-    if (address > 0x1f) return unmapped_memory_read(address); // Possibly floating bus
+    if (address > 0x1f) return read_mem_slow(address); // Possibly floating bus
    
     switch (address)
     {
@@ -500,8 +528,17 @@ ITCM_CODE uint8_t cpu_reg_read(int address)
             return mcx_sd_bank_e000;
             break;
 
+        case 0x08:  // Timer Control/Status - reading it "arms" the flags that are currently set
+            tcsr_armed = Memory[0x08] & (TCSR_OCF | TCSR_TOF);
+            return Memory[0x08];
+            break;
+    
         case 0x09:  // Counter high byte
-            Memory[0x08] &= ~TCSR_TOF;
+            if (tcsr_armed & TCSR_TOF)   // Only clears TOF if TCSR was read while TOF was set
+            {
+                Memory[0x08] &= ~TCSR_TOF;
+                tcsr_armed   &= ~TCSR_TOF;
+            }
             counter_read_latch = (cpu.counter & 0xFF);
             return (cpu.counter >> 8) & 0xFF;
             break;

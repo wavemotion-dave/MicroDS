@@ -25,6 +25,18 @@ typedef enum
     CPU_EXCEPTION   = 3,    // Signal an emulation exception (bad op-code)
 } cpu_run_state_t;
 
+struct cc_t
+{
+    uint8_t c;
+    uint8_t v;
+    uint8_t z;
+    uint8_t n;
+    uint8_t i;
+    uint8_t h;
+};
+
+extern struct cc_t cc;
+
 /* MC6803 CPU state
  */
 typedef struct
