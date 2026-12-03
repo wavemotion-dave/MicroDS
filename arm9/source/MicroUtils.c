@@ -45,6 +45,15 @@ u32 file_size   __attribute__((section(".dtcm")))  = 0;           // Our global 
 
 u8 option_table=0;
 
+typedef struct
+{
+    u32 name_hash; // Repurpose the lower bit for love vs like
+} Favorites_t;
+
+#define MAX_FAVS 512
+
+Favorites_t myFavs[MAX_FAVS]; // Total of 2K of space with 32 bit hash
+
 const char szKeyName[MAX_KEY_OPTIONS][18] = {
   "KEY NONE",   // 0
   "KEYBOARD A", // 1
@@ -210,6 +219,95 @@ u8 showMessage(char *szCh1, char *szCh2)
   return uRet;
 }
 
+// --------------------------------------------------------------
+// Provide an array of filename hashes to store game "Favorites"
+// --------------------------------------------------------------
+void LoadFavorites(void)
+{
+    memset(myFavs, 0x00, sizeof(myFavs));
+    FILE *fp = fopen("/data/MicroDS.fav", "rb");
+    if (fp)
+    {
+        fread(&myFavs, sizeof(myFavs), 1, fp);
+        fclose(fp);
+    }
+}
+
+void SaveFavorites(void)
+{
+    // --------------------------------------------------
+    // Now save the config file out o the SD card...
+    // --------------------------------------------------
+    DIR *dir = opendir("/data");
+    if (dir)
+    {
+        closedir(dir); // directory exists.
+    }
+    else
+    {
+        mkdir("/data", 0777); // Doesn't exist - make it...
+    }
+
+    FILE *fp = fopen("/data/MicroDS.fav", "wb");
+    if (fp)
+    {
+        fwrite(&myFavs, sizeof(myFavs), 1, fp);
+        fclose(fp);
+    }
+}
+
+u8 IsFavorite(char *name)
+{
+    u32 filename_crc32 = getCRC32((u8 *)name, strlen(name));
+
+    for (int i = 0; i < MAX_FAVS; i++)
+    {
+        if ((myFavs[i].name_hash & 0xFFFFFFFE) == (filename_crc32 & 0xFFFFFFFE))
+        {
+            return (1 + (myFavs[i].name_hash & 1));
+        }
+    }
+    return 0;
+}
+
+void ToggleFavorite(char *name)
+{
+    int firstZero = 0;
+    u32 filename_crc32 = getCRC32((u8 *)name, strlen(name));
+
+    for (int i = 0; i < MAX_FAVS; i++)
+    {
+        // We use the lower bit of the filename hash (CRC32) as the flag for 'like' vs 'love'
+        // Basically there are 3 states:
+        //    - No hash found... not a favorite
+        //    - Hash found with lower bit 0... Love
+        //    - Hash found with lower bit 1... Like
+        if ((myFavs[i].name_hash & 0xFFFFFFFE) == (filename_crc32 & 0xFFFFFFFE))
+        {
+            if ((myFavs[i].name_hash & 1) == 0)
+            {
+                myFavs[i].name_hash |= 1;
+                return;
+            }
+            else
+            {
+                myFavs[i].name_hash = 0x00000000;
+                return;
+            }
+        }
+
+        if (myFavs[i].name_hash == 0x00000000)
+        {
+            if (!firstZero)
+            {
+                firstZero = i;
+            }
+        }
+    }
+
+    myFavs[firstZero].name_hash = (filename_crc32 & 0xFFFFFFFE);
+}
+
 /*********************************************************************************
  * Show The 14 games on the list to allow the user to choose a new game.
  ********************************************************************************/
@@ -221,7 +319,7 @@ void dsDisplayFiles(u16 NoDebGame, u8 ucSel)
   DSPrint(31,6,0,(NoDebGame>0 ? "<" : " "));
   DSPrint(31,22,0,(NoDebGame+14<fileCount ? ">" : " "));
 
-  for (ucBcl=0;ucBcl<17; ucBcl++)
+  for (ucBcl=0;ucBcl<16; ucBcl++)
   {
     ucGame= ucBcl+NoDebGame;
     if (ucGame < fileCount)
@@ -235,16 +333,26 @@ void dsDisplayFiles(u16 NoDebGame, u8 ucSel)
         sprintf(szName2, "[%s]",szName);
         sprintf(szName,"%-30s",szName2);
         DSPrint(1,6+ucBcl,(ucSel == ucBcl ? 2 :  0),szName);
+        DSPrint(0, 6 + ucBcl, 0, (char *)" ");
       }
       else
       {
         sprintf(szName,"%-30s",strupr(szName));
         DSPrint(1,6+ucBcl,(ucSel == ucBcl ? 2 : 0 ),szName);
+
+        if (IsFavorite(gpFic[ucGame].szName))
+        {
+            DSPrint(0, 6 + ucBcl, (IsFavorite(gpFic[ucGame].szName) == 1) ? 0 : 2, (char *)"@");
+        }
+        else
+        {
+            DSPrint(0, 6 + ucBcl, 0, (char *)" ");
+        }
       }
     }
     else
     {
-        DSPrint(1,6+ucBcl,(ucSel == ucBcl ? 2 : 0 ),"                              ");
+        DSPrint(0,6+ucBcl,(ucSel == ucBcl ? 2 : 0 ),"                               ");
     }
   }
 }
@@ -357,7 +465,7 @@ u8 MicroDSLoadFile(void)
 
   ucGameChoice = -1;
 
-  nbRomPerPage = (fileCount>=17 ? 17 : fileCount);
+  nbRomPerPage = (fileCount>=16 ? 16 : fileCount);
   uNbRSPage = (fileCount>=5 ? 5 : fileCount);
 
   if (ucGameAct>fileCount-nbRomPerPage)
@@ -374,6 +482,8 @@ u8 MicroDSLoadFile(void)
   if (romSelected >= fileCount) romSelected = 0; // Just start at the top
 
   dsDisplayFiles(firstRomDisplay,romSelected);
+
+  DSPrint(3, 23, 0, "A=LOAD, SELECT=FAV, B=EXIT");
 
   // -----------------------------------------------------
   // Until the user selects a file or exits the menu...
@@ -490,6 +600,23 @@ u8 MicroDSLoadFile(void)
       ucSHaut = 0;
     }
 
+    // -------------------------------------
+    // The SELECT key will toggle favorites
+    // -------------------------------------
+    if (keysCurrent() & KEY_SELECT)
+    {
+        if (gpFic[ucGameAct].uType != DIRECTORY)
+        {
+            ToggleFavorite(gpFic[ucGameAct].szName);
+            dsDisplayFiles(firstRomDisplay, romSelected);
+            SaveFavorites();
+            while (keysCurrent() & KEY_SELECT)
+            {
+                WAITVBL;
+            }
+        }
+    }
+
     // -------------------------------------------------------------------------
     // They B key will exit out of the ROM selection without picking a new game
     // -------------------------------------------------------------------------
@@ -515,7 +642,7 @@ u8 MicroDSLoadFile(void)
         chdir(gpFic[ucGameAct].szName);
         MicroDSFindFiles();
         ucGameAct = 0;
-        nbRomPerPage = (fileCount>=17 ? 17 : fileCount);
+        nbRomPerPage = (fileCount>=16 ? 16 : fileCount);
         uNbRSPage = (fileCount>=5 ? 5 : fileCount);
         if (ucGameAct>fileCount-nbRomPerPage) {
           firstRomDisplay=fileCount-nbRomPerPage;
@@ -692,7 +819,7 @@ void SetDefaultGlobalConfig(void)
     memset(&myGlobalConfig, 0x00, sizeof(myGlobalConfig));
     myGlobalConfig.showFPS        = 0;    // Don't show FPS counter by default
     myGlobalConfig.debugger       = 0;    // Debugger is not shown by default
-    myGlobalConfig.defMachine     = 0;    // Set to standard MC-10 by default
+    myGlobalConfig.defMachine     = 0;    // Standard MC-10 with RAM expansion by default
 }
 
 void SetDefaultGameConfig(void)
@@ -704,8 +831,8 @@ void SetDefaultGameConfig(void)
     myConfig.machine     = myGlobalConfig.defMachine;   // Default is Tandy MC-10
     myConfig.dpad        = DPAD_NORMAL;                 // Normal DPAD use - mapped to cursor keys
     myConfig.autoLoad    = tape_guess_type();           // Default is to to auto-load games - try to autodetect
-    myConfig.gameSpeed   = 0;                           // Default is 100% game speed
     myConfig.videoMemory = VIDEO_4K;                    // Default is 4K of Video Memory
+    myConfig.gameSpeed   = 0;                           // Default is 100% game speed
     myConfig.reserved1   = 0;
     myConfig.reserved2   = 0;
     myConfig.reserved3   = 0;
@@ -722,7 +849,7 @@ void SetDefaultGameConfig(void)
     {
         initial_file[i] = toupper(initial_file[i]);
     }
-    
+
     if ( (strcasecmp(strrchr(initial_file, '.'), ".k7") == 0) )
     {
         myConfig.machine = MACHINE_ALICE; // Must be Alice 4K
@@ -757,7 +884,7 @@ void SetDefaultGameConfig(void)
     if (strcasecmp(initial_file, "SABOTAGE.C10") == 0)
     {
         myConfig.machine = MACHINE_MCX32SD; // Must be MCX32-SD
-    }    
+    }
     if (strcasecmp(initial_file, "DAGGORTH.C10") == 0)
     {
         myConfig.machine = MACHINE_MCX32SD; // Must be MCX32-SD
@@ -770,6 +897,19 @@ void SetDefaultGameConfig(void)
     {
         myConfig.machine = MACHINE_MCX32SD; // Must be MCX32-SD
     }
+    if (strcasecmp(initial_file, "MCCALC.C10") == 0)
+    {
+        myConfig.machine = MACHINE_MCX32SD; // Must be MCX32-SD
+    }
+    if (strcasecmp(initial_file, "MCEDIT.C10") == 0)
+    {
+        myConfig.machine = MACHINE_MCX32SD; // Must be MCX32-SD
+    }
+    if (strcasecmp(initial_file, "DM10.C10") == 0)
+    {
+        myConfig.machine = MACHINE_MCX32SD; // Must be MCX32-SD
+        myConfig.videoMemory = VIDEO_8K;
+    }
     if (strcasecmp(initial_file, "GEODE.BIN") == 0)
     {
         myConfig.machine = MACHINE_MCX32SD; // Must be MCX32-SD
@@ -779,6 +919,48 @@ void SetDefaultGameConfig(void)
     {
         myConfig.machine = MACHINE_MCX32SD; // Must be MCX32-SD
         myConfig.videoMemory = VIDEO_8K;
+    }
+    if (strcasecmp(initial_file, "DDOOM.C10") == 0)
+    {
+        myConfig.machine = MACHINE_MCX32SD;
+    }
+
+    // Some MCX-128 Programs...
+    if (strcasecmp(initial_file, "AKALABET.C10") == 0)
+    {
+        myConfig.machine = MACHINE_MCX32SD;
+    }
+    if (strcasecmp(initial_file, "BUNNIES.C10") == 0)
+    {
+        myConfig.machine = MACHINE_MCX128;
+    }
+    if (strcasecmp(initial_file, "ADVENTR.C10") == 0)
+    {
+        myConfig.machine = MACHINE_MCX128;
+    }
+    if (strcasecmp(initial_file, "CRAWLMCX.C10") == 0)
+    {
+        myConfig.machine = MACHINE_MCX128;
+    }
+    if (strcasecmp(initial_file, "MINERMCX.C10") == 0)
+    {
+        myConfig.machine = MACHINE_MCX128;
+    }
+    if (strcasecmp(initial_file, "TORPATT.C10") == 0)
+    {
+        myConfig.machine = MACHINE_MCX128;
+    }
+    if (strcasecmp(initial_file, "LABYRIN.C10") == 0)
+    {
+        myConfig.machine = MACHINE_MCX128;
+    }
+    if (strcasecmp(initial_file, "LL.C10") == 0)
+    {
+        myConfig.machine = MACHINE_MCX128;
+    }
+    if (strcasecmp(initial_file, "FIREWAR.C10") == 0)
+    {
+        myConfig.machine = MACHINE_MCX128;
     }
 }
 
@@ -1511,7 +1693,7 @@ void BufferKey(u8 key)
         else if (key == KBD_SEMI)  key = KBD_M;
         else if (key == KBD_M)     key = KBD_SEMI;
     }
-    
+
     BufferedKeys[BufferedKeysWriteIdx] = key;
     BufferedKeysWriteIdx = (BufferedKeysWriteIdx+1) % 32;
 }
@@ -1565,7 +1747,7 @@ void ProcessBufferedKeys(void)
         {
             kbd_keys[kbd_keys_pressed++] = KBD_SHIFT;
         }
-        kbd_key = buf_held; 
+        kbd_key = buf_held;
         kbd_keys[kbd_keys_pressed++] = buf_held;
     }
 }

@@ -615,7 +615,7 @@ u8 __attribute__((noinline)) handle_meta_key(u8 meta_key)
             BottomScreenKeyboard();
             SoundUnPause();
             break;
-        
+
         case MENU_CHOICE_TAPE_STOP:
             tape_stop();
             BottomScreenKeyboard();
@@ -653,7 +653,7 @@ __attribute__((noinline)) void playback_buffered_keys(uint16_t keys_current)
                 {
                     BufferKey(KBD_A + (initial_file[i] - '0'));
                 }
-            }                    
+            }
         }
         else
         {
@@ -673,7 +673,7 @@ __attribute__((noinline)) void playback_buffered_keys(uint16_t keys_current)
                 BufferKey(KBD_C);    // C
             }
         }
-        
+
         BufferKey(KBD_ENTER); // ENTER
         BufferKey(255);       // END
     }
@@ -813,7 +813,7 @@ ITCM_CODE void MicroDS_main(void)
         {
             ShowDebugger();
         }
-        
+
         if (sd_write)
         {
             if (--sd_write == 0) // Clear the icon area
@@ -1005,7 +1005,7 @@ ITCM_CODE void MicroDS_main(void)
                       {
                           // This is a keyboard maping... handle that here... just set the appopriate kbd_key
                           kbd_key = myConfig.keymap[i];
-                          
+
                           // For the ALICE machine, there are a couple of key swaps needed...
                           if (myConfig.machine == MACHINE_ALICE)
                           {
@@ -1016,7 +1016,7 @@ ITCM_CODE void MicroDS_main(void)
                              else if (kbd_key == KBD_SEMI)  kbd_key = KBD_M;
                              else if (kbd_key == KBD_M)     kbd_key = KBD_SEMI;
                           }
-                          
+
                           kbd_keys[kbd_keys_pressed++] = kbd_key;
                       }
                   }
@@ -1245,7 +1245,7 @@ void LoadBIOSFiles(void)
                size = ReadFileCarefully("mcx32-sd.bin",              MCX32SD, 0x20000, 0);
     if (!size) size = ReadFileCarefully("/roms/bios/mcx32-sd.bin",   MCX32SD, 0x20000, 0);
     if (!size) size = ReadFileCarefully("/data/bios/mcx32-sd.bin",   MCX32SD, 0x20000, 0);
-                                                                   
+
     if (!size) size = ReadFileCarefully("mcx32-sd.rom",              MCX32SD, 0x20000, 0);
     if (!size) size = ReadFileCarefully("/roms/bios/mcx32-sd.rom",   MCX32SD, 0x20000, 0);
     if (!size) size = ReadFileCarefully("/data/bios/mcx32-sd.rom",   MCX32SD, 0x20000, 0);
@@ -1253,7 +1253,7 @@ void LoadBIOSFiles(void)
     if (!size) size = ReadFileCarefully("mcx32sd_flash.bin",            MCX32SD, 0x20000, 0);
     if (!size) size = ReadFileCarefully("/roms/bios/mcx32sd_flash.bin", MCX32SD, 0x20000, 0);
     if (!size) size = ReadFileCarefully("/data/bios/mcx32sd_flash.bin", MCX32SD, 0x20000, 0);
-    
+
     if (!size) // Try looking for the installer
     {
         // Look for the MCXBASIC installer file... try to unpack it into mcx32-sd.bin
@@ -1262,7 +1262,7 @@ void LoadBIOSFiles(void)
         if (!size) size = ReadFileCarefully("/roms/bios/mcx32-sd.bin",   MCX32SD, 0x20000, 0);
         if (!size) size = ReadFileCarefully("/data/bios/mcx32-sd.bin",   MCX32SD, 0x20000, 0);
     }
-    
+
     if (size) bMCX32SD_found = true;
 
     // And the optional ALICE4K rom file
@@ -1307,6 +1307,7 @@ int main(int argc, char **argv)
     // with the game that was selected later...
     // -----------------------------------------------------------------
     LoadConfig();
+    LoadFavorites();
 
     //  Show the fade-away intro logo...
     intro_logo();

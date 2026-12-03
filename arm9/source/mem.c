@@ -71,7 +71,7 @@ void mem_init(void)
     // but we allow an expanded 32K version that maps RAM up
     // to the last 256 byte page of memory before the ROM starts.
     // ----------------------------------------------------------
-    io_start = ((myConfig.machine == MACHINE_32K || myConfig.machine == MACHINE_MCX || myConfig.machine == MACHINE_MCX32SD) ? 0xbf00:0x9000);
+    io_start = ((myConfig.machine == MACHINE_32K || myConfig.machine == MACHINE_MCX128 || myConfig.machine == MACHINE_MCX32SD) ? 0xbf00:0x9000);
 
     mcx_ram_bank0 = 0x00;
     mcx_ram_bank1 = 0x00;
@@ -246,7 +246,7 @@ ITCM_CODE uint8_t read_mem_slow(int address)
     // -----------------------------------------------------
     // We allow any reads from the MCX-equipped machines... 
     // -----------------------------------------------------
-    if (myConfig.machine == MACHINE_MCX || myConfig.machine == MACHINE_MCX32SD)
+    if (myConfig.machine == MACHINE_MCX128 || myConfig.machine == MACHINE_MCX32SD)
     {
         return Memory[address];
     }
@@ -261,7 +261,7 @@ ITCM_CODE uint8_t read_mem_slow(int address)
 // ----------------------------------------------------------------------------
 ITCM_CODE void write_mem_slow(int address, int data)
 {
-    if (myConfig.machine == MACHINE_MCX || myConfig.machine == MACHINE_MCX32SD)
+    if (myConfig.machine == MACHINE_MCX128 || myConfig.machine == MACHINE_MCX32SD)
     {
         // -------------------------------------------------
         // Never allow writes to the ROM area - and we
@@ -314,7 +314,7 @@ __attribute__((noinline)) void mcx_io_write(int address, int data)
                 // That's all that is needed to get the MCX BASIC 'Large' model to run properly. If a program tries
                 // to utilize more memory than the 48K in the secondary bank plus the 4K Video in the primary bank,
                 // this emulation won't handle it. If and when the time comes for MCX BASIC games to utilize lots of
-                // the swappable RAM, we will adjust (but it's unlikely as the latest MCX board is only 32K in RAM.
+                // the swappable RAM, we will adjust (but it's unlikely as the latest MCX board is only 32K in RAM).
                 // -----------------------------------------------------------------------------------------------------
                 uint32_t tmp;
                 uint32_t *s32 = (uint32_t *)(Memory+0x4000);
@@ -366,7 +366,7 @@ ITCM_CODE void io_write(int address, int data)
     // in order to keep the video memory on the main bank 0 RAM and utilizing bank 1 as the
     // place for BASIC and related vars... this allows for an almost 48K BASIC memory free.
     // --------------------------------------------------------------------------------------
-    if (myConfig.machine == MACHINE_MCX && (mcx_rom_bank != 2))
+    if (myConfig.machine == MACHINE_MCX128 && (mcx_rom_bank != 2))
     {
         // ---------------------------------------------
         // Is this a write to the I/O space of the MCX.

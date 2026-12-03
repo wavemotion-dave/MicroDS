@@ -42,7 +42,7 @@
 #define MACHINE_20K                 0
 #define MACHINE_32K                 1
 #define MACHINE_ALICE               2
-#define MACHINE_MCX                 3
+#define MACHINE_MCX128              3
 #define MACHINE_MCX32SD             4
 
 #define VIDEO_4K                    0
@@ -210,5 +210,6 @@ extern void intro_logo(void);
 extern void BufferKey(u8 key);
 extern void ProcessBufferedKeys(void);
 extern void MicroDSChangeKeymap(void);
+extern void LoadFavorites(void);
 
 #endif // _MICRO_UTILS_H_

@@ -4,9 +4,9 @@
 A Tandy MC-10 Micro Color Computer emulator for the DS/DSi/XL/LL
 
 The Tandy MC-10 computer was produced starting in 1983 and discontinued only a year later. With only 4K of RAM (plus a 16K RAM expansion available), it was designed
-to compete with entry-level machines of the era. It had the same Video Display Graphics (VDG) chip of the Tandy CoCo line and a similar (but not exact) CPU, it is 
-often looked at as the 'little brother' (sadly, sometimes the 'red-headed step-child') of the CoCo 1/2.  The machine found itself a bit too underpowered in a world 
-where more capable machines were coming down in prices quickly. It's unknown how many of these little machines were sold, but it is unlikely there are more than 
+to compete with entry-level machines of the era. It had the same Video Display Graphics (VDG) chip of the Tandy CoCo line and a similar (but not exact) CPU, it is
+often looked at as the 'little brother' (sadly, sometimes the 'red-headed step-child') of the CoCo 1/2.  The machine found itself a bit too underpowered in a world
+where more capable machines were coming down in prices quickly. It's unknown how many of these little machines were sold, but it is unlikely there are more than
 250,000 of these floating about.
 
 ![image](./png/splash.png)
@@ -25,15 +25,16 @@ Features :
 * Optional emulation of the MCX-128 peripheral with MCXBASIC 2.1
 * Optional emulation of the MCX32-SD peripheral with MCXBASIC 3.1 and SD file support.
 * Optional Alice 4K emulation with RAM expansion (total of 20K RAM) and loading of .k7 files.
-* Cassette (.C10) support for loading games and programs.
+* Cassette (.C10) support for loading games and programs. For the MCX32-SD, loading .BIN is also allowed.
 * Save/Load Game State (one slot).
+* Favorites system - press SELECT when viewing game titles to mark as Like (yellow heart) or Love (red heart).
 * CPU Speed overclock up to 130% to speed up some of the older BASIC programs.
 * LCD Screen Swap (press and hold L+R+X during gameplay).
 * LCD Screen snapshot - (press and hold L+R+Y during gameplay and the .png file will be written to the SD card).
 * Virtual keyboard stylized to the MC-10 with the ability to map any keyboard key to DS buttons.
 * Full speed, full sound and full frame-rate even on older hardware.
 
-Copyright :  
+Copyright :
 -----------------------
 MicroDS is Copyright (c) 2025-2026 Dave Bernazzani (wavemotion-dave)
 
@@ -46,12 +47,12 @@ The dragon32-emu graciously allows modification and use via the lenient MIT Lice
 
 As far as I'm concerned: as long as there is no commercial use (i.e. no profit is made),
 copying and distribution of this emulator, it's source code and associated readme files,
-with or without modification, are permitted in any medium without royalty provided this 
+with or without modification, are permitted in any medium without royalty provided this
 copyright notice is used and wavemotion-dave and eyalabraham are thanked profusely.
 
 Royalty Free Music for the opening jingle provided by Anvish Parker
 
-lzav compression (for save states) is Copyright (c) 2023-2025 Aleksey 
+lzav compression (for save states) is Copyright (c) 2023-2025 Aleksey
 Vaneev and used by permission of the generous MIT license.
 
 The MicroDS emulator is offered as-is, without any warranty.
@@ -72,7 +73,7 @@ through some thorny issues with my emulation.
 BIOS/BASIC Files Needed :
 -----------------------
 
-You will need the MICROBASIC ROM which must be named either MC10.BIN or MC10.ROM (CRC32 of 11fda97e -- same file, just 
+You will need the MICROBASIC ROM which must be named either MC10.BIN or MC10.ROM (CRC32 of 11fda97e -- same file, just
 different naming conventions) and it must be placed in the same directory as the emulator or else /roms/bios
 
 Optionally you can include ALICE4K.ROM (CRC32 of f876abe9) for Alice 4K emulation. This will allow you to load .k7 tape files.
@@ -94,13 +95,13 @@ The MCX-128 and MCX32-SD design, hardware, firmware and MCX BASIC are the work o
 
 Loading Games :
 -----------------------
-This MC-10 emulator supports .C10 cassette files and .k7 tape files (if ALICE 4K emulation enabled). 
+This MC-10 emulator supports .C10 cassette files and .k7 tape files (if ALICE 4K emulation enabled).
 These are the most popular format to find on the web for the MC-10 or Alice 4K machines.
 
 ![image](./png/mainmenu.png)
 
-Games/Programs come in two main varieties: BASIC and Machine Language. Each requires a different LOAD command in MICROBASIC. 
-The emulator tries to take a 'best guess' as to what kind of program is being loaded and is generally 95% accurate... but you 
+Games/Programs come in two main varieties: BASIC and Machine Language. Each requires a different LOAD command in MICROBASIC.
+The emulator tries to take a 'best guess' as to what kind of program is being loaded and is generally 95% accurate... but you
 can override this on a per-game configuration basis.
 
 Loading a machine code language program vs a BASIC program:
@@ -121,12 +122,12 @@ Configuration Options :
 -----------------------
 MicroDS includes global options (applied to the emulator as a whole and all games) and game-specific options (applied to just the one game file that was loaded).
 
-By default, the emulated machine is an MC-10 with the 16K RAM expansion (so 20K RAM total) which, while not the "stock 4K machine" is a very common configuration out in the wild. 
+By default, the emulated machine is an MC-10 with the 16K RAM expansion (so 20K RAM total) which, while not the "stock 4K machine" is a very common configuration out in the wild.
 
 
 Key Mapping Options :
 -----------------------
-Each game can individually configure any of the 10 DS buttons (D-PAD, ABXY, L/R) to a single keyboard button. The default is for the D-PAD 
+Each game can individually configure any of the 10 DS buttons (D-PAD, ABXY, L/R) to a single keyboard button. The default is for the D-PAD
 and Button A to replicate the Cursors (AWSX) but you can configure as you like. Pressing the X button on this screen will toggle between some preset defaults for common key
 maps - such as WASD.
 
@@ -152,7 +153,7 @@ MCX-128 emulation is partially supported. If you have provided the 16K MCX.BIN e
 
 ![image](./png/mcx.png)
 
-The more useful menu item here is (1) MCX BASIC which provides the extended BASIC command set with the 32K memory model and is generally well supported by this emulation.  While the (2) MCX BASIC - LARGE model (48K) will work, 
+The more useful menu item here is (1) MCX BASIC which provides the extended BASIC command set with the 32K memory model and is generally well supported by this emulation.  While the (2) MCX BASIC - LARGE model (48K) will work,
 it only has partial RAM/ROM banking. It has enough to manage the video memory on a separate RAM page and allows the MCX BASIC - LARGE model to manage it... but if a program were to try and utilize more of the banked memory, this
 emulation will not be sufficient. This may be improved someday - but for now, it's enough to get a number of known MCX BASIC games working on the emulator.
 
@@ -169,7 +170,7 @@ Compile Instructions :
 -----------------------
 gcc (Ubuntu 11.3.0-1ubuntu1~22.04) 11.3.0
 libnds 1.8.2-1
-I use Ubuntu and the Pacman repositories (devkitpro-pacman version 6.0.1-7).  I'm told it should also build under 
+I use Ubuntu and the Pacman repositories (devkitpro-pacman version 6.0.1-7).  I'm told it should also build under
 Windows but I've never done it and don't know how.
 
 If you've got the nds libraries above setup correctly it should be a matter of typing:
@@ -190,6 +191,12 @@ And then move the soundbank.h file to the arm9/sources directory
 
 Versions :
 -----------------------
+V1.2: 04-Dec-2026 by wavemotion-dave
+* Added support for the MCX32-SD expansion. See readme.md for details on use.
+* Fixed timer/counter bug that could lead to a rare freeze on some games.
+* Added Favorites System - use the SELECT key to mark games as Like (yellow heart) vs Love (red heart).
+* Other minor cleanups and tweaks to the icon system as time permitted.
+
 V1.1: 06-Aug-2026 by wavemotion-dave
 * Improved keyboard graphic to sharpen the text.
 * Added DS true-sync to 60Hz for a reasonably tear-free experience.

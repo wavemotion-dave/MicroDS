@@ -65,8 +65,8 @@ void MicroSaveState()
       szLoadFile[len-1] = 'v';
   }
 
-  strcpy(tmpStr,"SAVING...");
-  DSPrint(0,0,0,tmpStr);
+  DSPrint(0,2,2,">?");
+  DSPrint(0,3,2,"^_");
 
   FILE *handle = fopen(szLoadFile, "wb+");
   if (handle != NULL)
@@ -123,10 +123,9 @@ void MicroSaveState()
     if (retVal) retVal = fwrite(&comp_len,          sizeof(comp_len), 1, handle);
     if (retVal) retVal = fwrite(&CompressBuffer,    comp_len,         1, handle);
 
-    strcpy(tmpStr, (retVal ? "OK ":"ERR"));
-    DSPrint(9,0,0,tmpStr);
-    WAITVBL;WAITVBL;WAITVBL;WAITVBL;WAITVBL;WAITVBL;
-    DSPrint(0,0,0,"             ");
+    WAITVBL;WAITVBL;WAITVBL;WAITVBL;WAITVBL;WAITVBL;WAITVBL;
+    DSPrint(0,2,0,"  ");
+    DSPrint(0,3,0,"  ");
   }
   else
   {
@@ -173,8 +172,8 @@ void MicroLoadState()
   FILE *handle = fopen(szLoadFile, "rb");
   if (handle != NULL)
   {
-     strcpy(tmpStr,"LOADING...");
-     DSPrint(0,0,0,tmpStr);
+    DSPrint(0,2,2,"<=");
+    DSPrint(0,3,2,"\\]");
 
     // Read Version
     u16 save_ver = 0xBEEF;
@@ -253,11 +252,9 @@ void MicroLoadState()
         // ------------------------------------------------------------------
         (void)lzav_decompress( CompressBuffer, Memory, comp_len, 0xC000 ); // Everything up to start of BASIC ROM
 
-        strcpy(tmpStr, (retVal ? "OK ":"ERR"));
-        DSPrint(9,0,0,tmpStr);
-
         WAITVBL;WAITVBL;WAITVBL;WAITVBL;WAITVBL;WAITVBL;
-        DSPrint(0,0,0,"             ");
+        DSPrint(0,2,0,"  ");
+        DSPrint(0,3,0,"  ");
       }
   }
   else
