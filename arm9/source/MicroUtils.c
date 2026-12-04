@@ -920,15 +920,15 @@ void SetDefaultGameConfig(void)
         myConfig.machine = MACHINE_MCX32SD; // Must be MCX32-SD
         myConfig.videoMemory = VIDEO_8K;
     }
-    if (strcasecmp(initial_file, "DDOOM.C10") == 0)
-    {
-        myConfig.machine = MACHINE_MCX32SD;
-    }
 
     // Some MCX-128 Programs...
+    if (strcasecmp(initial_file, "DDOOM.C10") == 0)
+    {
+        myConfig.machine = MACHINE_MCX128;
+    }
     if (strcasecmp(initial_file, "AKALABET.C10") == 0)
     {
-        myConfig.machine = MACHINE_MCX32SD;
+        myConfig.machine = MACHINE_MCX128;
     }
     if (strcasecmp(initial_file, "BUNNIES.C10") == 0)
     {
@@ -1619,7 +1619,7 @@ void MicroDSChangeOptions(void)
 //*****************************************************************************
 // Displays a message on the screen
 //*****************************************************************************
-ITCM_CODE void DSPrint(int iX,int iY,int iScr,char *szMessage)
+void DSPrint(int iX,int iY,int iScr,char *szMessage)
 {
   u16 *pusScreen,*pusMap;
   u16 usCharac;

@@ -9,6 +9,7 @@
 // The Micro-DS emulator is offered as-is, without any warranty. Please see readme.md
 // =====================================================================================
 #include    <nds.h>
+#include    <string.h>
 
 #include    "mem.h"
 #include    "tape.h"
@@ -30,22 +31,34 @@
 // E000-FFFF MICROBASIC ROM sits here with the vectors in the last area
 // ------------------------------------------------------------------------
 
-uint8_t  Memory[MEMORY_SIZE]; // 64K Memory Space for the MC-10
+uint8_t  Memory[MEMORY_SIZE] __attribute__((aligned(8)));                       // 64K Memory Space for the MC-10
+uint8_t  MCX128_SHADOW_RAM[MCX128_SHADOW_RAM_SIZE] __attribute__((aligned(8))); // MC-10 RAM hidden while P1 selects bank 1 for the MCX-128 expansion
 
-uint32_t io_start             __attribute__((section(".dtcm"))) = 0x9000; // Can be moved up closer to BFFF to allow for more RAM expansion
-uint8_t  counter_read_latch   __attribute__((section(".dtcm"))) = 0x00;   // Reading the high-byte of the Timer-Counter latches the low byte
+uint32_t io_start             __attribute__((section(".dtcm"))) = 0x9000;   // Can be moved up closer to BFFF to allow for more RAM expansion
+uint8_t  counter_read_latch   __attribute__((section(".dtcm"))) = 0x00;     // Reading the high-byte of the Timer-Counter latches the low byte
 
-uint8_t mcx_ram_bank0         __attribute__((section(".dtcm"))) = 0x00;   // For management of MCX RAM banking
-uint8_t mcx_ram_bank1         __attribute__((section(".dtcm"))) = 0x00;   // For management of MCX RAM banking
-uint8_t mcx_rom_bank          __attribute__((section(".dtcm"))) = 0x00;   // For management of MCX ROM banking
+uint8_t mcx128_ram_bank0         __attribute__((section(".dtcm"))) = 0x00;  // For management of MCX RAM banking
+uint8_t mcx128_ram_bank1         __attribute__((section(".dtcm"))) = 0x00;  // For management of MCX RAM banking
+uint8_t mcx128_rom_bank          __attribute__((section(".dtcm"))) = 0x00;  // For management of MCX ROM banking
 
-uint8_t mcx_sd_bank_c000      __attribute__((section(".dtcm"))) = 0x00;   // For management of MCX32-SD ROM banking
-uint8_t mcx_sd_bank_e000      __attribute__((section(".dtcm"))) = 0x00;   // For management of MCX32-SD ROM banking
+uint8_t mcx_sd_bank_c000      __attribute__((section(".dtcm"))) = 0x00;     // For management of MCX32-SD ROM banking
+uint8_t mcx_sd_bank_e000      __attribute__((section(".dtcm"))) = 0x00;     // For management of MCX32-SD ROM banking
 
-uint8_t remap_enabled         __attribute__((section(".dtcm"))) = 0;      // For MCX32-SD remap of BASIC vars
-uint8_t tcsr_armed __attribute__((section(".dtcm"))) = 0;  // Flags (OCF/TOF) that were set when TCSR was last read
+uint8_t mcx128_remap_enabled         __attribute__((section(".dtcm"))) = 0;        // For MCX32-SD remap of BASIC vars
+uint8_t tcsr_armed            __attribute__((section(".dtcm"))) = 0;        // Flags (OCF/TOF) that were set when TCSR was last read
 
-uint8_t Memory_MCX[0x1000];   // Used to manage the 4K video buffer on an alternate MCX page of memory
+// -------------------------------------------------------------
+// MCX window buffers and copy lengths are all 8-byte aligned 
+// so we perform the copy as fast as we can in 64-bit chunks...
+// -------------------------------------------------------------
+ITCM_CODE static void mcx_copy_u64(void *destination, const void *source, size_t bytes)
+{
+    uint64_t *dst = destination;
+    const uint64_t *src = source;
+    size_t words = bytes / sizeof(*dst);
+
+    for (size_t i = 0; i < words; i++) dst[i] = src[i];
+}
 
 /*------------------------------------------------
  * mem_init()
@@ -59,12 +72,17 @@ void mem_init(void)
     for (int addr = 0; addr < MEMORY_SIZE; addr++ )
     {
         Memory[addr] = 0xFF;
-        Memory_MCX[addr & 0xFFF] = 0x00;
-
         if (addr >= 0x0000 && addr < 0x2000) Memory[addr] = 0x00;
         if (addr >= 0x4000 && addr < 0xB000) Memory[addr] = 0x00;
     }
-    Memory[0xBFFF] = 0x00;
+
+    Memory[0xBFFF] = 0x00;  // For the specific IO port
+
+    if (myConfig.machine == MACHINE_MCX128)
+    {
+        memset(MCX128_RAM, 0, MCX128_RAM_SIZE);
+        memset(MCX128_SHADOW_RAM, 0, sizeof(MCX128_SHADOW_RAM));
+    }
 
     // ----------------------------------------------------------
     // Default machine is 20K (4K internal + 16K RAM expansion)
@@ -73,17 +91,17 @@ void mem_init(void)
     // ----------------------------------------------------------
     io_start = ((myConfig.machine == MACHINE_32K || myConfig.machine == MACHINE_MCX128 || myConfig.machine == MACHINE_MCX32SD) ? 0xbf00:0x9000);
 
-    mcx_ram_bank0 = 0x00;
-    mcx_ram_bank1 = 0x00;
-    mcx_rom_bank  = 0x00;
-    
+    mcx128_ram_bank0 = 0x00;
+    mcx128_ram_bank1 = 0x00;
+    mcx128_rom_bank  = 0x00;
+
     mcx_sd_bank_c000 = 0x00;
     mcx_sd_bank_e000 = 0x00;
 
     counter_read_latch = 0x00;
-    
-    remap_enabled = 0;
-    
+
+    mcx128_remap_enabled = 0;
+
     tcsr_armed = 0;
 
     mcx32_sd_reset();
@@ -150,7 +168,7 @@ ITCM_CODE uint8_t read_kbd_hi(void)
     for (int i=0; i<kbd_keys_pressed; i++)
     {
         uint8_t scan_code = (uint8_t) kbd_keys[i];
-        
+
         if ((Memory[2] & 0x01) == 0)
         {
             if (scan_code == KBD_ATSIGN)ret |= 0x01;
@@ -244,13 +262,13 @@ ITCM_CODE uint8_t read_kbd_hi(void)
 ITCM_CODE uint8_t read_mem_slow(int address)
 {
     // -----------------------------------------------------
-    // We allow any reads from the MCX-equipped machines... 
+    // We allow any reads from the MCX-equipped machines...
     // -----------------------------------------------------
     if (myConfig.machine == MACHINE_MCX128 || myConfig.machine == MACHINE_MCX32SD)
     {
         return Memory[address];
     }
-    
+
     return (address & 0xFF); // Floating bus...
 }
 
@@ -263,93 +281,165 @@ ITCM_CODE void write_mem_slow(int address, int data)
 {
     if (myConfig.machine == MACHINE_MCX128 || myConfig.machine == MACHINE_MCX32SD)
     {
+        if (myConfig.machine == MACHINE_MCX128)
+        {
+            if (address < 0x0100 || address >= 0xBF00)
+            {
+                if (address < 0xC000) return;
+
+                uint8_t bank = (address >= 0xFF00) ? 0 : mcx128_ram_bank0;
+                MCX128_RAM[(bank * 0x10000) + address] = (uint8_t)data;
+
+                if (mcx128_rom_bank == 3 ||
+                    ((mcx128_rom_bank == 1 || mcx128_rom_bank == 2) && address < 0xE000))
+                {
+                    Memory[address] = (uint8_t)data;
+                }
+                return;
+            }
+
+            Memory[address] = (uint8_t)data;
+            return;
+        }
+
         // -------------------------------------------------
         // Never allow writes to the ROM area - and we
         // don't yet support banking of RAM in this region.
         // -------------------------------------------------
         u8 allow_write = 1;
-        
+
         // Don't allow writes to either the main BASIC ROM area or the BIOS ROM area...
         if (address >= 0xB000) allow_write = 0;
         if ((address >= 0x2000) && (address <= 0x3FFF)) allow_write = 0;
-        
+
         if (allow_write)  Memory[address] = data;
     }
 }
 
-// ----------------------------------------------------------------------------
-// An MCX IO write which may bank RAM or ROM. We keep this out of fast memory
-// as it takes up a bit of space and we don't call this very often normally.
-// Beyond that... we are only supporting a very limited subset of the RAM bank
-// handling - just enough to allow the video memory to be handled separate
-// from the main MCXBASIC memory - this allows the 'Large' model to run.
-// ----------------------------------------------------------------------------
-__attribute__((noinline)) void mcx_io_write(int address, int data)
+void mcx128_sync_memory_map(void)
+{
+    uint32_t bank_offset = mcx128_ram_bank0 * 0x10000;
+
+    switch (mcx128_rom_bank)
+    {
+        case 0:
+            mem_load_rom(0xc000, MCXBASIC, sizeof(MCXBASIC));
+            break;
+
+        case 1:
+            mcx_copy_u64(Memory + 0xc000, MCX128_RAM + bank_offset + 0xc000, 0x2000);
+            mem_load_rom(0xe000, MCXBASIC + 0x2000, 0x2000);
+            break;
+
+        case 2:
+            mcx_copy_u64(Memory + 0xc000, MCX128_RAM + bank_offset + 0xc000, 0x2000);
+            mem_load_rom(0xe000, MC10BASIC, sizeof(MC10BASIC));
+            break;
+
+        case 3:
+            mcx_copy_u64(Memory + 0xc000, MCX128_RAM + bank_offset + 0xc000, 0x3F00);
+            mcx_copy_u64(Memory + 0xff00, MCX128_RAM + 0xff00, 0x0100);
+            break;
+    }
+}
+
+/*
+ * MCX-128 RAM windows copied by this handler:
+ * Address range     Mapping                                      Copy size
+ * $0100-$3FFF       P0 RAM (CPU registers/on-chip RAM are below) 0x3F00
+ * $4000-$4FFF       Internal RAM when P1=0 (4K mode)
+ * $4000-$5FFF       Internal RAM when P1=0 (8K mode)
+ * $5000/$6000-BEFF  P1 RAM when P1=0, after internal RAM         variable
+ * $4000-$BEFF       P1 RAM when P1=1                             0x7F00
+ * $C000-$FEFF       P0 RAM backing; reads depend on ROM mode     0x3F00
+ * $FF00-$FFFF       P0 bank 0 backing; reads depend on ROM mode  0x0100
+ * $BF00-$BFFF       I/O, not banked RAM                          -
+ *
+ * P0 and P1 independently select A16 in their respective windows.
+ * The backing store has 64K strides, but these mapped windows are smaller.\
+ * 
+ * We purposely move chunks of memory in and out of the main Memory[] which is
+ * not very efficient - we could just set a pointer and use the pointer when
+ * reading RAM or we could let the RAM read routine sort out if we are an MCX-128
+ * and figure out where to pull the byte from... but all that takes time away
+ * from the emulation and the decision was made to not harm performance for the
+ * multitude of games for the odd game or two that uses the MCX-128 banking.
+ */
+__attribute__((noinline)) void mcx128_io_write(int address, int data)
 {
     Memory[address] = data; // These ports can be read back
 
     switch (address & 1)
     {
         case 0x00:  // RAM Banking
-            if (mcx_ram_bank0 != (data & 1))
+            if (mcx128_ram_bank0 != (data & 1))
             {
-                mcx_ram_bank0 = (data & 1);
-                // ----------------------------------------------------------------
-                // I have yet to see any real-world MCX program swap bank 0 out...
-                // so until I have something to use, we do nothing here.
-                // ----------------------------------------------------------------
+                uint8_t new_bank = (uint8_t)(data & 1);
+                mcx_copy_u64(MCX128_RAM + (mcx128_ram_bank0 * 0x10000) + 0x0100, Memory + 0x0100, 0x3F00);
+                mcx_copy_u64(Memory + 0x0100, MCX128_RAM + (new_bank * 0x10000) + 0x0100, 0x3F00);
+                mcx128_ram_bank0 = new_bank;
+                if (mcx128_rom_bank != 0) mcx128_sync_memory_map();
             }
-            if (mcx_ram_bank1 != ((data & 2) >> 1))
-            {
-                mcx_ram_bank1 = ((data & 2) >> 1);
 
-                // -----------------------------------------------------------------------------------------------------
-                // Switch-a-roo!
-                // There are so few programs that take advantage of the banked memory that we are willing to do this
-                // swap slowly and keep the normal Memory read/write routines fast - it's not worth adding banking
-                // pointers to slow down 99% of software when this works fine for the few MCX programs that need the
-                // extra memory... So far, only the MCX Large Memory Model (48K) utilizes this banking.
-                //
-                // For now we are only swapping 4K of this bank - that's the video memory (4K) at main memory 0x4000.
-                // That's all that is needed to get the MCX BASIC 'Large' model to run properly. If a program tries
-                // to utilize more memory than the 48K in the secondary bank plus the 4K Video in the primary bank,
-                // this emulation won't handle it. If and when the time comes for MCX BASIC games to utilize lots of
-                // the swappable RAM, we will adjust (but it's unlikely as the latest MCX board is only 32K in RAM).
-                // -----------------------------------------------------------------------------------------------------
-                uint32_t tmp;
-                uint32_t *s32 = (uint32_t *)(Memory+0x4000);
-                uint32_t *d32 = (uint32_t *)(Memory_MCX);
-                for (int i=0; i<256; i++) // Copy the 4K Video Memory from 'dtcm' fast memory 16 bytes at a time
+            if (mcx128_ram_bank1 != ((data & 2) >> 1))
+            {
+                uint8_t new_bank = (uint8_t)((data & 2) >> 1);
+                uint32_t old_offset = mcx128_ram_bank1 * 0x10000;
+                uint32_t new_offset = new_bank * 0x10000;
+                uint32_t internal_ram_size = (myConfig.videoMemory == VIDEO_8K) ?
+                                             MCX128_SHADOW_RAM_SIZE : MCX128_SHADOW_RAM_SIZE / 2;
+                uint32_t external_ram_start = 0x4000 + internal_ram_size;
+                uint32_t external_ram_size = 0xBF00 - external_ram_start;
+
+                if (mcx128_ram_bank1)
                 {
-                    tmp = *s32;  *s32++ = *d32;  *d32++ = tmp;
-                    tmp = *s32;  *s32++ = *d32;  *d32++ = tmp;
-                    tmp = *s32;  *s32++ = *d32;  *d32++ = tmp;
-                    tmp = *s32;  *s32++ = *d32;  *d32++ = tmp;
+                    mcx_copy_u64(MCX128_RAM + old_offset + 0x4000, Memory + 0x4000, 0x7F00);
                 }
+                else
+                {
+                    mcx_copy_u64(MCX128_RAM + old_offset + external_ram_start, Memory + external_ram_start, external_ram_size);
+                    mcx_copy_u64(MCX128_SHADOW_RAM, Memory + 0x4000, internal_ram_size);
+                }
+
+                if (new_bank)
+                {
+                    mcx_copy_u64(Memory + 0x4000, MCX128_RAM + new_offset + 0x4000, 0x7F00);
+                }
+                else
+                {
+                    mcx_copy_u64(Memory + 0x4000, MCX128_SHADOW_RAM, internal_ram_size);
+                    mcx_copy_u64(Memory + external_ram_start, MCX128_RAM + new_offset + external_ram_start, external_ram_size);
+                }
+
+                mcx128_ram_bank1 = new_bank;
             }
             break;
 
         case 0x01:  // ROM Banking
-            if (mcx_rom_bank != (data & 3))
-            {
-                mcx_rom_bank = (data & 3);
+        {
+            uint8_t new_rom_bank = (uint8_t)(data & 3);
 
-                // ---------------------------------------------------------------
-                // The only ROM banking we are supporting is switching in of the
-                // stock 8K MICROBASIC which is option [0] on the MCX main menu.
-                // ---------------------------------------------------------------
-                if (mcx_rom_bank == 2)
-                {
-                    mem_load_rom(0xc000, MC10BASIC, sizeof(MC10BASIC)); // Mirror of 8K BASIC
-                    mem_load_rom(0xe000, MC10BASIC, sizeof(MC10BASIC)); // ROM normally runs here
-                    mcx_ram_bank0 = 0;
-                    mcx_ram_bank1 = 0;
-                    cpu_reset(1);
-                    cpu_check_reset();
-                }
+            if (mcx128_rom_bank != new_rom_bank)
+            {
+                mcx128_rom_bank = new_rom_bank;
+                mcx128_sync_memory_map();
             }
             break;
+        }
     }
+}
+
+uint8_t mcx128_io_read(int address)
+{
+    if (myConfig.machine == MACHINE_MCX128)
+    {
+        if ((address & 0x80) == 0)
+        {
+            return (address & 1) ? mcx128_rom_bank : (uint8_t)(mcx128_ram_bank0 | (mcx128_ram_bank1 << 1));
+        }
+    }
+
+    return read_kbd_hi();
 }
 
 // -------------------------------------------------------------------------------------------
@@ -359,14 +449,8 @@ __attribute__((noinline)) void mcx_io_write(int address, int data)
 // -------------------------------------------------------------------------------------------
 ITCM_CODE void io_write(int address, int data)
 {
-    // --------------------------------------------------------------------------------------
-    // This is a "poor-man" implementation of MCX banking. We aren't supporting the banking
-    // beyond allowing the video memory to be managed by the MCX 'Large Model' in another
-    // bank. To that end, the MCXBASIC 'Large' model appears to be swapping the middle bank
-    // in order to keep the video memory on the main bank 0 RAM and utilizing bank 1 as the
-    // place for BASIC and related vars... this allows for an almost 48K BASIC memory free.
-    // --------------------------------------------------------------------------------------
-    if (myConfig.machine == MACHINE_MCX128 && (mcx_rom_bank != 2))
+    // The MCX-128 bank and ROM-map registers occupy the lower half of this I/O range.
+    if (myConfig.machine == MACHINE_MCX128)
     {
         // ---------------------------------------------
         // Is this a write to the I/O space of the MCX.
@@ -376,7 +460,7 @@ ITCM_CODE void io_write(int address, int data)
         // ---------------------------------------------
         if ((address & 0x80) == 0)
         {
-            mcx_io_write(address, data);
+            mcx128_io_write(address, data);
             return;
         }
     }
@@ -418,7 +502,7 @@ ITCM_CODE void io_write(int address, int data)
 ITCM_CODE void cpu_reg_write(int address, int data)
 {
     if (address > 0x1F) write_mem_slow(address, data);
-    
+
     switch (address)
     {
         case 0x06: // MCX32-SD 8K bank mapped at 0xC000 (0 = None)
@@ -438,7 +522,7 @@ ITCM_CODE void cpu_reg_write(int address, int data)
             if (myConfig.machine == MACHINE_MCX32SD) mcx32_sd_data_write((uint8_t)data);
             else Memory[address] = (uint8_t)data;
             break;
-        
+
         case 0x07: // MCX32-SD 8K bank mapped at 0xE000 (0 = Internal BASIC)
             if (myConfig.machine == MACHINE_MCX32SD)
             {
@@ -469,7 +553,7 @@ ITCM_CODE void cpu_reg_write(int address, int data)
             cpu.compare &= 0x00FF;
             cpu.compare |= (uint16_t)data << 8;
             Memory[address] = data;
-            break;            
+            break;
 
         case 0x0C:  // Compare Low Byte
             if (tcsr_armed & TCSR_OCF)   // Only clears OCF if TCSR was read while OCF was set
@@ -480,14 +564,14 @@ ITCM_CODE void cpu_reg_write(int address, int data)
             cpu.compare &= 0xFF00;
             cpu.compare |= data;
             Memory[address] = data;
-            break;            
-        
-        case 0x1E:
-            remap_enabled = 0;
             break;
-            
+
+        case 0x1E:
+            mcx128_remap_enabled = 0;
+            break;
+
         case 0x1F:
-            remap_enabled = (myConfig.machine == MACHINE_MCX32SD) ? 1:0;
+            mcx128_remap_enabled = (myConfig.machine == MACHINE_MCX32SD) ? 1:0;
             break;
 
         default:
@@ -503,13 +587,13 @@ ITCM_CODE void cpu_reg_write(int address, int data)
 ITCM_CODE uint8_t cpu_reg_read(int address)
 {
     if (address > 0x1f) return read_mem_slow(address); // Possibly floating bus
-   
+
     switch (address)
     {
         case 0x03: // Keyboard Low and Cassette Input
             return read_kbd_lo() & tape_read();
             break;
-        
+
         case 0x04: // MCX32-SD Status
             if (myConfig.machine == MACHINE_MCX32SD) return mcx32_sd_status();
             return 0x03; // Preserve the existing non-MCX32-SD behavior.
@@ -523,7 +607,7 @@ ITCM_CODE uint8_t cpu_reg_read(int address)
         case 0x06: // MCX32-SD 8K bank at 0xC000 (0 = None)
             return mcx_sd_bank_c000;
             break;
-        
+
         case 0x07: // MCX32-SD 8K bank at 0xE000 (0 = Internal BASIC)
             return mcx_sd_bank_e000;
             break;
@@ -532,7 +616,7 @@ ITCM_CODE uint8_t cpu_reg_read(int address)
             tcsr_armed = Memory[0x08] & (TCSR_OCF | TCSR_TOF);
             return Memory[0x08];
             break;
-    
+
         case 0x09:  // Counter high byte
             if (tcsr_armed & TCSR_TOF)   // Only clears TOF if TCSR was read while TOF was set
             {

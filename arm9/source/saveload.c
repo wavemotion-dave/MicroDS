@@ -28,7 +28,7 @@
 
 #include "lzav.h"
 
-#define MICRO_SAVE_VER   0x0005     // Change this if the basic format of the .SAV file changes. Invalidates older .sav files.
+#define MICRO_SAVE_VER   0x0008     // Change this if the basic format of the .SAV file changes. Invalidates older .sav files.
 
 u8 CompressBuffer[128*1024];
 
@@ -103,25 +103,47 @@ void MicroSaveState()
     if (retVal) retVal = fwrite(&emuActFrames,            sizeof(emuActFrames),         1, handle);
     if (retVal) retVal = fwrite(&timingFrames,            sizeof(timingFrames),         1, handle);
     if (retVal) retVal = fwrite(&counter_read_latch,      sizeof(counter_read_latch),   1, handle);
-    if (retVal) retVal = fwrite(&mcx_ram_bank0,           sizeof(mcx_ram_bank0),        1, handle);
-    if (retVal) retVal = fwrite(&mcx_ram_bank1,           sizeof(mcx_ram_bank1),        1, handle);
-    if (retVal) retVal = fwrite(&mcx_rom_bank,            sizeof(mcx_rom_bank),         1, handle);
+    if (retVal) retVal = fwrite(&mcx128_ram_bank0,        sizeof(mcx128_ram_bank0),     1, handle);
+    if (retVal) retVal = fwrite(&mcx128_ram_bank1,        sizeof(mcx128_ram_bank1),     1, handle);
+    if (retVal) retVal = fwrite(&mcx128_rom_bank,         sizeof(mcx128_rom_bank),      1, handle);
     if (retVal) retVal = fwrite(&mcx_sd_bank_c000,        sizeof(mcx_sd_bank_c000),     1, handle);
     if (retVal) retVal = fwrite(&mcx_sd_bank_e000,        sizeof(mcx_sd_bank_e000),     1, handle);
-    if (retVal) retVal = fwrite(Memory_MCX,               sizeof(Memory_MCX),           1, handle);
-                                                                                        
-    // And some spare bytes we can eat into as needed without bumping the SAVE version  
+    if (retVal) retVal = fwrite(&mcx128_remap_enabled,    sizeof(mcx128_remap_enabled), 1, handle);
+    if (retVal) retVal = fwrite(&tcsr_armed,              sizeof(tcsr_armed),           1, handle);
+
+    // And some spare bytes we can eat into as needed without bumping the SAVE version
     if (retVal) retVal = fwrite(spare,                    16,                           1, handle);
 
     // -----------------------------------------------------------------------
     // Compress the 64K RAM data using 'high' compression ratio... it's
     // still quite fast for such small memory buffers and gets us under 32K
     // -----------------------------------------------------------------------
-    int max_len = lzav_compress_bound_hi( 0xc000 );
+    int max_len = lzav_compress_bound_hi( 0x10000 );
     int comp_len = lzav_compress_hi( Memory, CompressBuffer, 0xc000, max_len );
 
     if (retVal) retVal = fwrite(&comp_len,          sizeof(comp_len), 1, handle);
     if (retVal) retVal = fwrite(&CompressBuffer,    comp_len,         1, handle);
+
+    // -----------------------------------------------------------------------
+    // The MCX-128 has an additional 128K buffer that needs to be saved...
+    // -----------------------------------------------------------------------
+    if (myConfig.machine == MACHINE_MCX128 && retVal)
+    {
+        // Write the MCX128K Video Memory area...
+        comp_len = lzav_compress_hi( MCX128_SHADOW_RAM, CompressBuffer, sizeof(MCX128_SHADOW_RAM), max_len );
+        if (retVal) retVal = fwrite(&comp_len,          sizeof(comp_len), 1, handle);
+        if (retVal) retVal = fwrite(&CompressBuffer,    comp_len,         1, handle);
+
+        // Write the 128K of MCX memory as two chunks of 64K - this is the lower 64K
+        comp_len = lzav_compress_hi( MCX128_RAM, CompressBuffer, 0x10000, max_len );
+        if (retVal) retVal = fwrite(&comp_len,          sizeof(comp_len), 1, handle);
+        if (retVal) retVal = fwrite(&CompressBuffer,    comp_len,         1, handle);
+
+        // Write the 128K of MCX memory as two chunks of 64K - this is the upper 64K
+        comp_len = lzav_compress_hi( MCX128_RAM+0x10000, CompressBuffer, 0x10000, max_len );
+        if (retVal) retVal = fwrite(&comp_len,          sizeof(comp_len), 1, handle);
+        if (retVal) retVal = fwrite(&CompressBuffer,    comp_len,         1, handle);
+    }
 
     WAITVBL;WAITVBL;WAITVBL;WAITVBL;WAITVBL;WAITVBL;WAITVBL;
     DSPrint(0,2,0,"  ");
@@ -217,40 +239,68 @@ void MicroLoadState()
 
         // Restore some MicroDS handling memory
         if (retVal) retVal = fread(&micro_line,              sizeof(micro_line),           1, handle);
-        if (retVal) retVal = fread(&file_size     ,          sizeof(file_size),            1, handle);
+        if (retVal) retVal = fread(&file_size,               sizeof(file_size),            1, handle);
         if (retVal) retVal = fread(&emuFps,                  sizeof(emuFps),               1, handle);
         if (retVal) retVal = fread(&emuActFrames,            sizeof(emuActFrames),         1, handle);
         if (retVal) retVal = fread(&timingFrames,            sizeof(timingFrames),         1, handle);
         if (retVal) retVal = fread(&counter_read_latch,      sizeof(counter_read_latch),   1, handle);
-        if (retVal) retVal = fread(&mcx_ram_bank0,           sizeof(mcx_ram_bank0),        1, handle);
-        if (retVal) retVal = fread(&mcx_ram_bank1,           sizeof(mcx_ram_bank1),        1, handle);
-        if (retVal) retVal = fread(&mcx_rom_bank,            sizeof(mcx_rom_bank),         1, handle);
+        if (retVal) retVal = fread(&mcx128_ram_bank0,        sizeof(mcx128_ram_bank0),     1, handle);
+        if (retVal) retVal = fread(&mcx128_ram_bank1,        sizeof(mcx128_ram_bank1),     1, handle);
+        if (retVal) retVal = fread(&mcx128_rom_bank,         sizeof(mcx128_rom_bank),      1, handle);
         if (retVal) retVal = fread(&mcx_sd_bank_c000,        sizeof(mcx_sd_bank_c000),     1, handle);
         if (retVal) retVal = fread(&mcx_sd_bank_e000,        sizeof(mcx_sd_bank_e000),     1, handle);
-        if (retVal) retVal = fread(Memory_MCX,               sizeof(Memory_MCX),           1, handle);
-                                                                                           
-        // And some spare bytes we can eat into as needed without bumping the SAVE version 
+        if (retVal) retVal = fread(&mcx128_remap_enabled,    sizeof(mcx128_remap_enabled), 1, handle);
+        if (retVal) retVal = fread(&tcsr_armed,              sizeof(tcsr_armed),           1, handle);
+
+        // And some spare bytes we can eat into as needed without bumping the SAVE version
         if (retVal) retVal = fread(spare,                    16,                           1, handle);
 
         // Restore Main RAM memory
         int comp_len = 0;
         if (retVal) retVal = fread(&comp_len,          sizeof(comp_len), 1, handle);
         if (retVal) retVal = fread(&CompressBuffer,    comp_len,         1, handle);
-        
-        // For the MCX32-SD emulation, we need to restore the two flash banks
-        if (myConfig.machine == MACHINE_MCX32SD)
-        {
-            mem_load_rom(0xc000, MCX32SD+(mcx_sd_bank_c000*0x2000), 0x2000);
-            
-            if (mcx_sd_bank_e000==0) mem_load_rom(0xe000, MC10BASIC, sizeof(MC10BASIC)); // ROM normally runs here
-            else mem_load_rom(0xe000, MCX32SD+(mcx_sd_bank_e000*0x2000), 0x2000);
-        }
 
         // ------------------------------------------------------------------
         // Decompress the previously compressed RAM and put it back into the
         // right memory location... this is quite fast all things considered.
         // ------------------------------------------------------------------
         (void)lzav_decompress( CompressBuffer, Memory, comp_len, 0xC000 ); // Everything up to start of BASIC ROM
+
+        // -----------------------------------------------------------------------
+        // The MCX-128 has an additional 128K buffer that needs to be restored...
+        // -----------------------------------------------------------------------
+        if (myConfig.machine == MACHINE_MCX128 && retVal)
+        {
+            // Restore the MCX Video Memory
+            if (retVal) retVal = fread(&comp_len,          sizeof(comp_len), 1, handle);
+            if (retVal) retVal = fread(&CompressBuffer,    comp_len,         1, handle);
+            (void)lzav_decompress( CompressBuffer, MCX128_SHADOW_RAM, comp_len, sizeof(MCX128_SHADOW_RAM) );
+            
+            // Restore the 128K of MCX memory as two chunks of 64K - this is the lower 64K
+            if (retVal) retVal = fread(&comp_len,          sizeof(comp_len), 1, handle);
+            if (retVal) retVal = fread(&CompressBuffer,    comp_len,         1, handle);
+            (void)lzav_decompress( CompressBuffer, MCX128_RAM, comp_len, 0x10000 );
+
+            // Restore the 128K of MCX memory as two chunks of 64K - this is the upper 64K
+            if (retVal) retVal = fread(&comp_len,          sizeof(comp_len), 1, handle);
+            if (retVal) retVal = fread(&CompressBuffer,    comp_len,         1, handle);
+            (void)lzav_decompress( CompressBuffer, MCX128_RAM+0x10000, comp_len, 0x10000 );
+        }
+
+        // For the MCX32-SD emulation, we need to restore the two flash banks
+        if (myConfig.machine == MACHINE_MCX32SD)
+        {
+            mem_load_rom(0xc000, MCX32SD+(mcx_sd_bank_c000*0x2000), 0x2000);
+
+            if (mcx_sd_bank_e000==0) mem_load_rom(0xe000, MC10BASIC, sizeof(MC10BASIC)); // ROM normally runs here
+            else mem_load_rom(0xe000, MCX32SD+(mcx_sd_bank_e000*0x2000), 0x2000);
+        }
+
+        // For the MCX-128, we need to ensure the memory contents are correct...
+        if (myConfig.machine == MACHINE_MCX128)
+        {
+            mcx128_sync_memory_map();
+        }
 
         WAITVBL;WAITVBL;WAITVBL;WAITVBL;WAITVBL;WAITVBL;
         DSPrint(0,2,0,"  ");

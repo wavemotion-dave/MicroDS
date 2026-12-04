@@ -78,13 +78,14 @@ different naming conventions) and it must be placed in the same directory as the
 
 Optionally you can include ALICE4K.ROM (CRC32 of f876abe9) for Alice 4K emulation. This will allow you to load .k7 tape files.
 
-MCX-128 and MCX32-SD Emulation:
+MCX-128 and MCX32-SD Files:
 -----------------------
 
 The MCX-128 was an add-on expansion for the MC-10 released in 2015 by Darren Atkinson.
 The MCX32-SD was an add-on expansion for the MC-10 released in 2020 by Darren Atkinson.
 
-For MCX-128 use: in the /roms/BIOS directory, you can include MCX128.BIN or MCX128.ROM (CRC32 of 11202e4b) for MCX-128 emulation.
+For MCX-128 use: in the /roms/BIOS directory, you can include the 16K MCX128.BIN or MCX128.ROM (CRC32 of 11202e4b) for MCX-128 emulation.
+The MCX-128 uses the selected VIDEO MEM setting for its internal RAM window: 4K maps $4000-$4FFF as internal RAM, while 8K maps $4000-$5FFF.
 
 For MCX32-SD use: the 128K MCX32-SD binary file named "mcx32-sd.bin" needs to be included as well in the same /roms/BIOS directory. As this file is not easy to come
 by, you can simply drop the unzipped (57K) "MCXBASIC 3.1" installer file directly from the designer's MCX Wares website: https://mcxwares.blogspot.com/
@@ -149,17 +150,16 @@ Pressing and holding the L/R shoulder buttons plus Y will create a screen snapsh
 
 MCX-128 and MCXBASIC:
 -----------------------
-MCX-128 emulation is partially supported. If you have provided the 16K MCX.BIN external ROM (2.1 from Darren Atkinson released in 2011), you can run in MCX-128 mode. For any game that needs it, go into configuration for that game and select the machine type of "MCX-128".
+MCX-128 emulation is available with the 16K MCX.BIN external ROM (2.1 from Darren Atkinson released in 2011). For any game that needs it, go into configuration for that game and select the machine type of "MCX-128".
 
 ![image](./png/mcx.png)
 
-The more useful menu item here is (1) MCX BASIC which provides the extended BASIC command set with the 32K memory model and is generally well supported by this emulation.  While the (2) MCX BASIC - LARGE model (48K) will work,
-it only has partial RAM/ROM banking. It has enough to manage the video memory on a separate RAM page and allows the MCX BASIC - LARGE model to manage it... but if a program were to try and utilize more of the banked memory, this
-emulation will not be sufficient. This may be improved someday - but for now, it's enough to get a number of known MCX BASIC games working on the emulator.
+The more useful menu item here is (1) MCX BASIC which provides the extended BASIC command set with the 32K memory model and is generally well supported by this emulation. 
+The MCX BASIC - LARGE model and programs using the MCX RAM banks are supported by swapping the full P0 and P1 RAM windows and all four MCX ROM-map modes are supported. This is somewhat slow but there was no need to hamper the otherwise fast emulation for the one or two games that need this banking.
 
 MCX32-SD:
 ---------
-MCX32-SD mode emulates the SD-card controller registers and MCX BASIC file commands. The directory containing the selected game acts as the card root. It supports `.BAS`, `.BIN`, `.ARY`, `.SCR`, `.DAT`, and `.C10`/`.K7` cassette-format files; BASIC and cassette files are converted as needed. File transfers are limited to 8K. WAV files are not supported. Flash writes are not supported.
+MCX32-SD mode emulates the SD-card controller registers and MCX BASIC file commands. The directory containing the selected game acts as the card root. It supports `.BAS`, `.BIN`, `.ARY`, `.SCR`, `.DAT`, and `.C10`/`.K7` cassette-format files; BASIC and cassette files are converted as needed. File sizes on the SD are limited to 64K. WAV files are not supported. Flash writes are not supported.
 
 Known Issues and Limitations:
 -----------------------
@@ -193,6 +193,7 @@ Versions :
 -----------------------
 V1.2: 04-Dec-2026 by wavemotion-dave
 * Added support for the MCX32-SD expansion. See readme.md for details on use.
+* Improved banking (RAM and ROM) handling for MCX-128 for more accurate emulation.
 * Fixed timer/counter bug that could lead to a rare freeze on some games.
 * Added Favorites System - use the SELECT key to mark games as Like (yellow heart) vs Love (red heart).
 * Other minor cleanups and tweaks to the icon system as time permitted.

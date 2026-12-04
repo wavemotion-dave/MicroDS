@@ -13,24 +13,27 @@
 #define __MEM_H__
 
 #include <stdbool.h>
-#include  <stdint.h>
-#include  "cpu.h"
+#include <stdint.h>
+#include "cpu.h"
 
-#define MEMORY_SIZE    65536       // 64K Byte for the full M6803 memory map (RAM + Registers + MICROBASIC)
+#define MEMORY_SIZE            0x10000      // 64K Byte for the full M6803 memory map (RAM + Registers + MICROBASIC)
+#define MCX128_RAM_SIZE        0x20000      // 128K of memory for the MCX-128 expansion
+#define MCX128_SHADOW_RAM_SIZE 0x2000       // RAM that preserves/shadows the internal MC-10 RAM when the MCX-128 is in use (4K or 8K)
+#define MCX128_RAM ((uint8_t *)0x06860000)  // VRAM D is mapped here by useVRAM() - we steal it for MCX128 RAM
 
 extern unsigned int debug[];
 
-extern uint8_t  Memory[MEMORY_SIZE];      // 64K RAM for main memory
-extern uint8_t  Memory_MCX[0x1000];       //  4K RAM for MCX video memory paging
+extern uint8_t  Memory[MEMORY_SIZE];                       // 64K RAM for main memory
+extern uint8_t  MCX128_SHADOW_RAM[MCX128_SHADOW_RAM_SIZE]; // MC-10 RAM hidden while P1 selects bank 1 for the MCX-128 expansion
 extern uint8_t  counter_read_latch;
-extern uint8_t  mcx_ram_bank0;
-extern uint8_t  mcx_ram_bank1;
-extern uint8_t  mcx_rom_bank;
+extern uint8_t  mcx128_ram_bank0;
+extern uint8_t  mcx128_ram_bank1;
+extern uint8_t  mcx128_rom_bank;
 extern uint8_t  mcx_sd_bank_c000;
 extern uint8_t  mcx_sd_bank_e000;
 extern uint32_t io_start;
-extern uint8_t  cpu_timer_control;
-extern uint8_t  remap_enabled;
+extern uint8_t  mcx128_remap_enabled;
+extern uint8_t  tcsr_armed;
 
 // These are for Register at Memory[8]
 #define TCSR_OLVL   0x01  // Output Level
@@ -52,6 +55,8 @@ extern uint8_t  read_kbd_hi(void);
 extern uint8_t  read_mem_slow(int address);
 extern void     write_mem_slow(int address, int data);
 extern void     io_write(int address, int data);
+extern uint8_t  mcx128_io_read(int address);
+extern void     mcx128_sync_memory_map(void);
 extern void     mcx32_sd_reset(void);
 extern uint8_t  mcx32_sd_status(void);
 extern uint8_t  mcx32_sd_data_read(void);
@@ -75,11 +80,11 @@ inline __attribute__((always_inline)) uint8_t mem_read(int address)
 {
     if (address & 0xFFE0)
     {
-        if (address >= io_start && address <= 0xbfff) return read_kbd_hi();
+        if (address >= io_start && address <= 0xbfff) return mcx128_io_read(address);
         else if (address > 0x100 && address < 0x4000) return read_mem_slow(address);
         return Memory[address];
     }
-    else // Within the first  bytes, we're in the CPU register area
+    else // Within the first 32 bytes, we're in the CPU register area
     {
         return cpu_reg_read(address);
     }
@@ -112,7 +117,7 @@ inline __attribute__((always_inline)) void mem_write(int address, int data)
          {
             Memory[address] = (uint8_t) data;
          }
-         else write_mem_slow(address, data); // MCX and MCX-SD might allow writes here or maybe Shadow RAM
+         else write_mem_slow(address, data); // MCX-128 and MCX-SD might allow writes here or maybe Shadow RAM
     }
     else cpu_reg_write(address, data);
 }

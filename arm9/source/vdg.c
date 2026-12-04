@@ -18,6 +18,9 @@
 #include    "semigraph.h"
 #include    "MicroUtils.h"
 
+#define VDG_MEMORY_READ(address) \
+    (mcx128_ram_bank1 ? MCX128_SHADOW_RAM[(address) & (MCX128_SHADOW_RAM_SIZE - 1)] : Memory[(address)])
+
 /* -----------------------------------------
    Module functions
 ----------------------------------------- */
@@ -384,9 +387,6 @@ ITCM_CODE void vdg_render_alpha_semi4(int vdg_mem_base)
     else
         color_set = FB_LTGRN;
 
-    // If we are running with MCX 'Large Model', the Video memory is in the other bank
-    uint8_t *screen_memory = (mcx_ram_bank1) ? (Memory_MCX-0x4000) : Memory;
-
     u16 video_memory_mask = 0x4FFF; // Stock MC-10
     
     if (myConfig.videoMemory == VIDEO_8K)
@@ -402,7 +402,7 @@ ITCM_CODE void vdg_render_alpha_semi4(int vdg_mem_base)
         {
             for ( col = 0; col < SCREEN_WIDTH_CHAR; col++ )
             {
-                c = screen_memory[(col + row_address) & video_memory_mask];
+                c = VDG_MEMORY_READ((col + row_address) & video_memory_mask);
 
                 /* Mode dependent initialization
                  * for text or semigraphics 4:
@@ -469,9 +469,6 @@ ITCM_CODE void vdg_render_semi6(int vdg_mem_base)
 
     screen_buffer = (uint32_t *)0x06000000;
 
-    // If we are running with MCX 'Large Model', the Video memory is in the other bank
-    uint8_t *screen_memory = (mcx_ram_bank1) ? (Memory_MCX-0x4000) : Memory;
-
     if ( Memory[0xbfff] & PIA_COLOR_SET )
         color_set = DEF_COLOR_CSS_1;
     else
@@ -492,7 +489,7 @@ ITCM_CODE void vdg_render_semi6(int vdg_mem_base)
         {
             for ( col = 0; col < SCREEN_WIDTH_CHAR; col++ )
             {
-                c = screen_memory[(col + row_address) & video_memory_mask];
+                c = VDG_MEMORY_READ((col + row_address) & video_memory_mask);
 
                 if (c & 0x80)
                 {
@@ -562,9 +559,6 @@ ITCM_CODE void vdg_render_resl_graph(video_mode_t mode, int vdg_mem_base)
 
     screen_buffer = (uint8_t *) (0x06000000);
 
-    // If we are running with MCX 'Large Model', the Video memory is in the other bank
-    uint8_t *screen_memory = (mcx_ram_bank1) ? (Memory_MCX-0x4000) : Memory;
-
     video_mem = resolution[mode][RES_MEM];
     row_rep = resolution[mode][RES_ROW_REP];
     buffer_index = 0;
@@ -587,7 +581,7 @@ ITCM_CODE void vdg_render_resl_graph(video_mode_t mode, int vdg_mem_base)
 
     for ( vdg_mem_offset = 0; vdg_mem_offset < video_mem; vdg_mem_offset++)
     {
-        pixels_byte = screen_memory[(vdg_mem_offset + vdg_mem_base) & video_memory_mask];
+        pixels_byte = VDG_MEMORY_READ((vdg_mem_offset + vdg_mem_base) & video_memory_mask);
 
         if (pixels_byte == 0x00)
         {
@@ -651,9 +645,6 @@ ITCM_CODE void vdg_render_color_graph(video_mode_t mode, int vdg_mem_base)
 
     screen_buffer = (uint8_t *) (0x06000000);
 
-    // If we are running with MCX 'Large Model', the Video memory is in the other bank
-    uint8_t *screen_memory = (mcx_ram_bank1) ? (Memory_MCX-0x4000) : Memory;
-
     video_mem = resolution[mode][RES_MEM];
     row_rep = resolution[mode][RES_ROW_REP];
 
@@ -674,7 +665,7 @@ ITCM_CODE void vdg_render_color_graph(video_mode_t mode, int vdg_mem_base)
         uint16_t *pixRowPtr = (uint16_t *)pixel_row;
         for ( vdg_mem_offset = 0; vdg_mem_offset < video_mem; vdg_mem_offset++)
         {
-            pixels_byte = screen_memory[(vdg_mem_offset + vdg_mem_base) & video_memory_mask];
+            pixels_byte = VDG_MEMORY_READ((vdg_mem_offset + vdg_mem_base) & video_memory_mask);
 
             *pixRowPtr++ = colors16[((pixels_byte >> 6) & 0x03) | color_set];
             *pixRowPtr++ = colors16[((pixels_byte >> 6) & 0x03) | color_set];
@@ -705,7 +696,7 @@ ITCM_CODE void vdg_render_color_graph(video_mode_t mode, int vdg_mem_base)
         uint16_t *pixRowPtr = (uint16_t *)pixel_row;
         for ( vdg_mem_offset = 0; vdg_mem_offset < video_mem; vdg_mem_offset++)
         {
-            pixels_byte = screen_memory[(vdg_mem_offset + vdg_mem_base) & video_memory_mask];
+            pixels_byte = VDG_MEMORY_READ((vdg_mem_offset + vdg_mem_base) & video_memory_mask);
 
             *pixRowPtr++ = colors16[((pixels_byte >> 6) & 0x03) | color_set];
             *pixRowPtr++ = colors16[((pixels_byte >> 4) & 0x03) | color_set];
@@ -740,9 +731,6 @@ ITCM_CODE void vdg_render_highresolution_mono(video_mode_t mode, int vdg_mem_bas
     uint32_t   *screen_buffer;
     uint8_t     pix_char = 0;
 
-    // If we are running with MCX 'Large Model', the Video memory is in the other bank
-    uint8_t *screen_memory = (mcx_ram_bank1) ? (Memory_MCX-0x4000) : Memory;
-
     if ( Memory[0xbfff] & PIA_COLOR_SET )
     {
         fg_color = colors[DEF_COLOR_CSS_1];
@@ -759,7 +747,7 @@ ITCM_CODE void vdg_render_highresolution_mono(video_mode_t mode, int vdg_mem_bas
 
     for ( vdg_mem_offset = 0; vdg_mem_offset < video_mem; vdg_mem_offset++)
     {
-        pixels_byte = screen_memory[vdg_mem_offset + vdg_mem_base];
+        pixels_byte = VDG_MEMORY_READ(vdg_mem_offset + vdg_mem_base);
 
         if (fg_color == FB_GREEN)
         {
