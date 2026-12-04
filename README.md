@@ -130,6 +130,16 @@ MicroDS includes global options (applied to the emulator as a whole and all game
 
 By default, the emulated machine is an MC-10 with the 16K RAM expansion (so 20K RAM total) which, while not the "stock 4K machine" is a very common configuration out in the wild.
 
+These are the various machines available for emulation:
+
+- MC-10 with 20K RAM (4K Internal and 16K Expansion). The RAM covers $4000 to $8FFF (IO after that)
+- MC-10 with 32K RAM (Ken Willmott Mod) with RAM contiguous from $4000 to $BFF0 (IO after that)
+- ALICE with 20K RAM (4K Internal and 16K Expansion) - Same as the MC-10 version above.
+- MCX-128 with 128K RAM (two banks of 64K with the ability to have the video memory in a separate bank)
+- MCX32-SD with 32K RAM (non-continuous with ~8K under $2000 and another 24K from $5000-$AFFF)
+ 
+In addition, you can set the internal RAM from 4K to 8K to allow for more complex graphic modes... in which case the MCX32-SD would cover from $6000 up.
+
 The emulator tries to guess what files might need the MCX-128 or MCX32-SD expansions but newer homebrews won't automatically detect correctly - be sure to set the right machine for the game you are trying to play.
 
 
