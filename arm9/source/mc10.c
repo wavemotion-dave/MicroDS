@@ -49,14 +49,28 @@ void micro_reset(void)
     // --------------------------------------------------
     // Load the MICROCOLOR BASIC or MCXBASIC into memory
     // --------------------------------------------------
-    if ((myConfig.machine == MACHINE_MCX128) && bMCX128_found)
+    if ((myConfig.machine == MACHINE_MCX128))
     {
-        mem_load_rom(0xc000, MCXBASIC, sizeof(MCXBASIC));   // MCX ROM takes up all 16K
+        if (bMCX128_found)
+        {
+            mem_load_rom(0xc000, MCXBASIC, sizeof(MCXBASIC));   // MCX ROM takes up all 16K
+        }
+        else
+        {
+            showMessage("MCX-128 EXPANSION MISSING", "DO YOU WANT TO TRY ANYWAY ?");
+        }
     }
-    else if ((myConfig.machine == MACHINE_MCX32SD) && bMCX32SD_found)
+    else if (myConfig.machine == MACHINE_MCX32SD)
     {
-        mem_load_rom(0x2000, MCX32SD, 0x2000);      // MCX32SD BIOS drops in here
-        mem_load_rom(0xe000, MCX32SD, 0x2000);      // The BIOS maps here for the reset vector but will quickly switch banks
+        if (bMCX32SD_found)
+        {
+            mem_load_rom(0x2000, MCX32SD, 0x2000);      // MCX32SD BIOS drops in here
+            mem_load_rom(0xe000, MCX32SD, 0x2000);      // The BIOS maps here for the reset vector but will quickly switch banks
+        }
+        else
+        {
+            showMessage("MCX32-SD EXPANSION MISSING", "DO YOU WANT TO TRY ANYWAY ?");
+        }
     }
     else if ((myConfig.machine == MACHINE_ALICE) && bALICE_found)
     {
@@ -75,9 +89,6 @@ void micro_reset(void)
     cpu_check_reset();
 }
 
-typedef struct { uint8_t tcsr, i, f80; uint16_t ocr, cnt; } fr_t;
-fr_t    fr_log[16];
-uint8_t fr_idx = 0;
 
 // -------------------------------------------------------------------------
 // Run the emulation for exactly 1 scanline of Audio and CPU. When we reach

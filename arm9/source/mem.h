@@ -34,6 +34,7 @@ extern uint8_t  mcx_sd_bank_e000;
 extern uint32_t io_start;
 extern uint8_t  mcx128_remap_enabled;
 extern uint8_t  tcsr_armed;
+extern uint32_t beeper_idx;
 
 // These are for Register at Memory[8]
 #define TCSR_OLVL   0x01  // Output Level

@@ -82,26 +82,29 @@ MCX-128 and MCX32-SD Files:
 -----------------------
 
 The MCX-128 was an add-on expansion for the MC-10 released in 2015 by Darren Atkinson.
+
 The MCX32-SD was an add-on expansion for the MC-10 released in 2020 by Darren Atkinson.
 
-For MCX-128 use: in the /roms/BIOS directory, you can include the 16K MCX128.BIN or MCX128.ROM (CRC32 of 11202e4b) for MCX-128 emulation.
+For MCX-128: the 16K ROM binary file named "mcx128.bin" needs to be included in the same /roms/BIOS directory. You can find this file buried on the MCX Wares blog.
 The MCX-128 uses the selected VIDEO MEM setting for its internal RAM window: 4K maps $4000-$4FFF as internal RAM, while 8K maps $4000-$5FFF.
 
-For MCX32-SD use: the 128K MCX32-SD binary file named "mcx32-sd.bin" needs to be included as well in the same /roms/BIOS directory. As this file is not easy to come
+For MCX32-SD: the 128K MCX32-SD binary file named "mcx32-sd.bin" needs to be included in the same /roms/BIOS directory. As this file is not easy to come
 by, you can simply drop the unzipped (57K) "MCXBASIC 3.1" installer file directly from the designer's MCX Wares website: https://mcxwares.blogspot.com/
 
 The next time you run the Micro-DS emulator, it will unpack that "MCXBASIC 3.1" file in /roms/BIOS into the proper 128K binary: mcx32-sd.bin
 
-The MCX-128 and MCX32-SD design, hardware, firmware and MCX BASIC are the work of Darren Atkinson and those copyrights remain his.
+The MCX-128 and MCX32-SD design, hardware, firmware and MCX BASIC are the work of Darren Atkinson and those copyrights remain his. Do not distribute those files.
 
 Loading Games :
 -----------------------
-This MC-10 emulator supports .C10 cassette files and .k7 tape files (if ALICE 4K emulation enabled).
+This MC-10 emulator supports .C10 cassette files and .k7 tape files (if ALICE 4K emulation enabled). Pick these files and press START to load them.
 These are the most popular format to find on the web for the MC-10 or Alice 4K machines.
+
+If you have the MCX32-SD expansion installed, you also can directly load .BIN and .BAS files. Simply pick those files and press START to load them once the BASIC prompt is available.
 
 ![image](./png/mainmenu.png)
 
-Games/Programs come in two main varieties: BASIC and Machine Language. Each requires a different LOAD command in MICROBASIC.
+Standard MC-10 Games/Programs come in two main varieties: BASIC and Machine Language. Each requires a different LOAD command in MICROBASIC.
 The emulator tries to take a 'best guess' as to what kind of program is being loaded and is generally 95% accurate... but you
 can override this on a per-game configuration basis.
 
@@ -119,11 +122,15 @@ You can press the START button to automatically issue the load command once you'
 
 ![image](./png/emuscreen.png)
 
+If the game does not automatically run, you can try pressing the SELECT button to issue the RUN command directly.
+
 Configuration Options :
 -----------------------
 MicroDS includes global options (applied to the emulator as a whole and all games) and game-specific options (applied to just the one game file that was loaded).
 
 By default, the emulated machine is an MC-10 with the 16K RAM expansion (so 20K RAM total) which, while not the "stock 4K machine" is a very common configuration out in the wild.
+
+The emulator tries to guess what files might need the MCX-128 or MCX32-SD expansions but newer homebrews won't automatically detect correctly - be sure to set the right machine for the game you are trying to play.
 
 
 Key Mapping Options :
@@ -132,7 +139,7 @@ Each game can individually configure any of the 10 DS buttons (D-PAD, ABXY, L/R)
 and Button A to replicate the Cursors (AWSX) but you can configure as you like. Pressing the X button on this screen will toggle between some preset defaults for common key
 maps - such as WASD.
 
-The START key is special - it will issue the *CLOAD/CLOADM* command to save typing.
+The START key is special - it will issue the one of the various LOAD commands to save typing.
 The SELECT key is special - it issues the *RUN* command to MICROBASIC to save typing.
 
 Keyboards :
@@ -161,10 +168,12 @@ MCX32-SD:
 ---------
 MCX32-SD mode emulates the SD-card controller registers and MCX BASIC file commands. The directory containing the selected game acts as the card root. It supports `.BAS`, `.BIN`, `.ARY`, `.SCR`, `.DAT`, and `.C10`/`.K7` cassette-format files; BASIC and cassette files are converted as needed. File sizes on the SD are limited to 64K. WAV files are not supported. Flash writes are not supported.
 
+![image](./png/mcx32-sd.png)
+
 Known Issues and Limitations:
 -----------------------
-* Frames are drawn in their entirety on the VSYNC meaning that any demos that utilize split-screen techniques will not run correctly. Virtually nothing tries to actually do this to the best of my knowledge.
-* Cassette (.C10 and .K7) files are read-only. No write-back is supported.
+* Frames are drawn in their entirety on the VSYNC meaning that any demos that utilize split-screen techniques will not run correctly. Very few things will try to do this - but the very recent Planet Zorp does and will not run properly.
+* Cassette (.C10 and .K7) files are read-only. No write-back is supported. MCX32-SD supports normal read/write of files backed to the SD card.
 
 Compile Instructions :
 -----------------------
@@ -196,6 +205,8 @@ V1.2: 04-Dec-2026 by wavemotion-dave
 * Improved banking (RAM and ROM) handling for MCX-128 for more accurate emulation.
 * Fixed timer/counter bug that could lead to a rare freeze on some games.
 * Added Favorites System - use the SELECT key to mark games as Like (yellow heart) vs Love (red heart).
+* Improved Cassette loading animation.
+* Improved audio sample rate for slightly cleaner sound.
 * Other minor cleanups and tweaks to the icon system as time permitted.
 
 V1.1: 06-Aug-2026 by wavemotion-dave

@@ -30,7 +30,7 @@ extern u32 DX, DY;
 #define MENU_CHOICE_TAPE_STOP   0x08
 #define MENU_CHOICE_MENU        0xFF        // Special brings up a mini-menu of choices
 
-#define MAX_KEY_OPTIONS     49
+#define MAX_KEY_OPTIONS         49
 
 #define WAITVBL swiWaitForVBlank(); swiWaitForVBlank(); swiWaitForVBlank(); swiWaitForVBlank(); swiWaitForVBlank();
 
@@ -56,6 +56,7 @@ extern u8 bMCX128_found;
 extern u8 bMCX32SD_found;
 extern u8 bALICE_found;
 extern u8 sd_write;
+extern s16 beeper_vol[2];
 
 extern void BottomScreenOptions(void);
 extern void BottomScreenKeyboard(void);

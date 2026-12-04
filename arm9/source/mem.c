@@ -37,15 +37,16 @@ uint8_t  MCX128_SHADOW_RAM[MCX128_SHADOW_RAM_SIZE] __attribute__((aligned(8))); 
 uint32_t io_start             __attribute__((section(".dtcm"))) = 0x9000;   // Can be moved up closer to BFFF to allow for more RAM expansion
 uint8_t  counter_read_latch   __attribute__((section(".dtcm"))) = 0x00;     // Reading the high-byte of the Timer-Counter latches the low byte
 
-uint8_t mcx128_ram_bank0         __attribute__((section(".dtcm"))) = 0x00;  // For management of MCX RAM banking
-uint8_t mcx128_ram_bank1         __attribute__((section(".dtcm"))) = 0x00;  // For management of MCX RAM banking
-uint8_t mcx128_rom_bank          __attribute__((section(".dtcm"))) = 0x00;  // For management of MCX ROM banking
+uint8_t mcx128_ram_bank0      __attribute__((section(".dtcm"))) = 0x00;  // For management of MCX RAM banking
+uint8_t mcx128_ram_bank1      __attribute__((section(".dtcm"))) = 0x00;  // For management of MCX RAM banking
+uint8_t mcx128_rom_bank       __attribute__((section(".dtcm"))) = 0x00;  // For management of MCX ROM banking
 
 uint8_t mcx_sd_bank_c000      __attribute__((section(".dtcm"))) = 0x00;     // For management of MCX32-SD ROM banking
 uint8_t mcx_sd_bank_e000      __attribute__((section(".dtcm"))) = 0x00;     // For management of MCX32-SD ROM banking
 
-uint8_t mcx128_remap_enabled         __attribute__((section(".dtcm"))) = 0;        // For MCX32-SD remap of BASIC vars
+uint8_t mcx128_remap_enabled  __attribute__((section(".dtcm"))) = 0;        // For MCX32-SD remap of BASIC vars
 uint8_t tcsr_armed            __attribute__((section(".dtcm"))) = 0;        // Flags (OCF/TOF) that were set when TCSR was last read
+uint32_t beeper_idx           __attribute__((section(".dtcm"))) = 0;        // Flags (OCF/TOF) that were set when TCSR was last read
 
 // -------------------------------------------------------------
 // MCX window buffers and copy lengths are all 8-byte aligned 
@@ -290,6 +291,7 @@ ITCM_CODE void write_mem_slow(int address, int data)
                 uint8_t bank = (address >= 0xFF00) ? 0 : mcx128_ram_bank0;
                 MCX128_RAM[(bank * 0x10000) + address] = (uint8_t)data;
 
+                // MCX-128 might have RAM in one or both upper 8K banks...
                 if (mcx128_rom_bank == 3 ||
                     ((mcx128_rom_bank == 1 || mcx128_rom_bank == 2) && address < 0xE000))
                 {
@@ -316,6 +318,10 @@ ITCM_CODE void write_mem_slow(int address, int data)
     }
 }
 
+// ----------------------------------------------------------------------------
+// The MCX-128 allows different chunks of memory to be made available in the 
+// 0xC000-0xFFFF memory area. By default, the 16K MCXBASIC 2.1 is resident.
+// ----------------------------------------------------------------------------
 void mcx128_sync_memory_map(void)
 {
     uint32_t bank_offset = mcx128_ram_bank0 * 0x10000;
@@ -464,13 +470,28 @@ ITCM_CODE void io_write(int address, int data)
             return;
         }
     }
+    
+    // -------------------------------------------------------
+    // Otherwise this is the normal MC-10 VDG/Keyboard port
+    // and the high bit indicates the state of the DAC/Beeper.
+    // -------------------------------------------------------
+    Memory[0xbfff] = (uint8_t) data;    // Save the last IO value for readback
 
-    // -------------------------------------------------------
-    // Otherwise this is the normal MC-10 VDG/Keyboard port...
-    // -------------------------------------------------------
-    extern s16 beeper_vol;
-    Memory[0xbfff] = (uint8_t) data;
-    beeper_vol = (data & 0x80) ? 0x1AFF : 0;
+    // ---------------------------------------------------------------------
+    // Handle beeper... we allow up to 2 changes per scanline. Good enough
+    // as it is exceedingly rare to hit the beeper more than occasionally.
+    // ---------------------------------------------------------------------
+    static u16 last_beeper_vol = 65535;
+    u16 new_beeper_vol = (data >> 7) * 0x1AFF;
+    if (new_beeper_vol != last_beeper_vol)
+    {
+        if (beeper_idx < 2)
+        {
+            beeper_vol[beeper_idx] = new_beeper_vol;
+            beeper_idx++;
+        }
+    }
+    last_beeper_vol = new_beeper_vol;
 }
 
 // =========================================================

@@ -419,10 +419,22 @@ void MicroDSFindFiles(void)
           fileCount++;
         }
         if ( (strcasecmp(strrchr(szFile, '.'), ".bin") == 0) )  {
-          strcpy(gpFic[uNbFile].szName,szFile);
-          gpFic[uNbFile].uType = MICRO_FILE;
-          uNbFile++;
-          fileCount++;
+          if (bMCX32SD_found)
+          {
+              strcpy(gpFic[uNbFile].szName,szFile);
+              gpFic[uNbFile].uType = MICRO_FILE;
+              uNbFile++;
+              fileCount++;
+          }
+        }
+        if ( (strcasecmp(strrchr(szFile, '.'), ".bas") == 0) )  {
+          if (bMCX32SD_found)
+          {
+              strcpy(gpFic[uNbFile].szName,szFile);
+              gpFic[uNbFile].uType = MICRO_FILE;
+              uNbFile++;
+              fileCount++;
+          }
         }
         if ( (strcasecmp(strrchr(szFile, '.'), ".k7") == 0) )  {
           if (bALICE_found)
@@ -859,6 +871,12 @@ void SetDefaultGameConfig(void)
     {
         myConfig.machine = MACHINE_MCX32SD; // Must be MCX32-SD
         myConfig.autoLoad = AUTOLOAD_RUNM;  // And load by issuing RUNM "FILENAME"
+    }
+
+    if ( (strcasecmp(strrchr(initial_file, '.'), ".bas") == 0) )
+    {
+        myConfig.machine = MACHINE_MCX32SD; // Must be MCX32-SD
+        myConfig.autoLoad = AUTOLOAD_RUNM;  // And load by issuing RUN "FILENAME"
     }
 
     if (strcasecmp(initial_file, "CHOPLIFT.C10") == 0)

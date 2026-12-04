@@ -183,6 +183,21 @@ void cpu_check_reset(void)
     }
 }
 
+static inline __attribute__((always_inline)) void cpu_tick_timer(int cycles)
+{
+    if ((uint16_t)(cpu.compare - cpu.counter - 1) < cycles)
+    {
+        Memory[0x08] |= TCSR_OCF;
+    }
+
+    cpu.counter += cycles;
+    if (cpu.counter & 0xFFFF0000) // Overflow
+    {
+        cpu.counter &= 0xFFFF;
+        Memory[0x08] |= TCSR_TOF;
+    }
+}
+
 /*------------------------------------------------
  * cpu_run()
  *
@@ -256,6 +271,7 @@ ITCM_CODE void cpu_run(void)
             {
                 cpu.cpu_state = CPU_EXEC;
                 cycles_this_scanline += 12;
+                cpu_tick_timer(12);
 
                 mem_write(cpu.sp, (cpu.pc >> 0) & 0xff);
                 cpu.sp--;
@@ -280,6 +296,7 @@ ITCM_CODE void cpu_run(void)
             {
                 cpu.cpu_state = CPU_EXEC;
                 cycles_this_scanline += 12;
+                cpu_tick_timer(12);
 
                 mem_write(cpu.sp, (cpu.pc >> 0) & 0xff);
                 cpu.sp--;
@@ -316,17 +333,7 @@ ITCM_CODE void cpu_run(void)
             // Counters and clocks... this is where we handle the CPU timer
             // module with the free-running timer counter and a compare reg.
             // --------------------------------------------------------------
-            if ((uint16_t)(cpu.compare - cpu.counter - 1) < machine_code[op_code].cycles)
-            {
-                Memory[0x08] |= TCSR_OCF;
-            }
-
-            cpu.counter += machine_code[op_code].cycles;
-            if (cpu.counter & 0xFFFF0000) // Overflow
-            {
-                cpu.counter &= 0xFFFF;
-                Memory[0x08] |= TCSR_TOF;
-            }
+            cpu_tick_timer(machine_code[op_code].cycles);
 
             eff_addr = get_eff_addr(machine_code[op_code].mode);
 

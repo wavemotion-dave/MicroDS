@@ -348,7 +348,7 @@ ITCM_CODE void vdg_render(void)
             break;
 
         case GRAPHICS_6R:
-            if (myConfig.machine == MACHINE_MCX32SD) // MCX32-SD allows writing into the 0x4000 region...
+            if (myConfig.videoMemory == VIDEO_8K)
             {
                 vdg_render_highresolution(current_vdg_mode, vdg_mem_base);
             }

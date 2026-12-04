@@ -130,7 +130,7 @@ void SoundUnPause(void)
 // We were using the normal ARM7 sound core but it sounded "scratchy" and so with the help
 // of FluBBa, we've swiched over to the maxmod sound core which performs much better.
 // --------------------------------------------------------------------------------------------
-#define SAMPLE_RATE_NTSC    15580       // To roughly match how many samples (262 scanlines x 60 frames = 15720). We purposely undershoot to keep buffer full.
+#define SAMPLE_RATE_NTSC    (31200)     // To roughly match how many samples (262 scanlines x 60 frames x 2 samples per scanline = 31440). We purposely undershoot to keep buffer full.
 #define buffer_size         (512+16)    // Enough buffer that we don't have to fill it too often. Must be multiple of 16.
 
 mm_ds_system sys   __attribute__((section(".dtcm")));
@@ -162,13 +162,12 @@ ITCM_CODE mm_word OurSoundMixer(mm_word len, mm_addr dest, mm_stream_formats for
         for (int i=0; i<len; i++)
         {
            *p++ = last_sample;      // To prevent pops and clicks... just keep outputting the last sample
-           *p++ = last_sample;      // To prevent pops and clicks... just keep outputting the last sample
         }
     }
     else
     {
         s16 *p = (s16*)dest;
-        for (int i=0; i<len*2; i++)
+        for (int i=0; i<len; i++)
         {
             if (mixer_read == mixer_write)
             {
@@ -182,18 +181,18 @@ ITCM_CODE mm_word OurSoundMixer(mm_word len, mm_addr dest, mm_stream_formats for
             }
             *p++ = last_sample;
         }
-        if (breather) {breather -= (len*2); if (breather < 0) breather = 0;}
+        if (breather) {breather -= len; if (breather < 0) breather = 0;}
     }
 
     return  len;
 }
 
 // --------------------------------------------------------------------------------------------
-// This is called when we want to sample the audio directly - we grab 4x sound samples.
+// This is called when we want to sample the audio directly - we grab 2x sound samples.
 // --------------------------------------------------------------------------------------------
-s16 mixbuf[4]    __attribute__((section(".dtcm")));
-s16 beeper_vol   __attribute__((section(".dtcm"))) = 0x0000;
-s16 last_dac     __attribute__((section(".dtcm"))) = 0;
+s16 mixbuf[4]       __attribute__((section(".dtcm")));
+s16 beeper_vol[2]   __attribute__((section(".dtcm"))) = {0,0};
+
 ITCM_CODE void processDirectAudio(void)
 {
     u8 num_samples = 2;
@@ -204,10 +203,13 @@ ITCM_CODE void processDirectAudio(void)
 
     for (u8 i=0; i<num_samples; i++)
     {
-        mixer[mixer_write] = beeper_vol;
+        mixer[mixer_write] = beeper_vol[0];
+        if (beeper_idx == 2) {beeper_vol[0] = beeper_vol[1];} // If we had a 2nd sample on this scanline, shift it into the lower position
         mixer_write++; mixer_write &= WAVE_DIRECT_BUF_SIZE;
         if (((mixer_write+1)&WAVE_DIRECT_BUF_SIZE) == mixer_read) {breather = 1024; break;} // Let the buffer drain a bit...
     }
+    
+    beeper_idx=0;
 }
 
 // -----------------------------------------------------------------------------------------------
@@ -230,7 +232,7 @@ void newStreamSampleRate(void)
         myStream.sampling_rate  = sample_rate;            // sample_rate to match the scanline emulation
         myStream.buffer_length  = buffer_size;            // buffer length = (512+16)
         myStream.callback       = OurSoundMixer;          // set callback function
-        myStream.format         = MM_STREAM_16BIT_STEREO; // format = stereo 16-bit
+        myStream.format         = MM_STREAM_16BIT_MONO;   // format = mono 16-bit
         myStream.timer          = MM_TIMER0;              // use hardware timer 0
         myStream.manual         = false;                  // use automatic filling
         mmStreamOpen(&myStream);
@@ -362,9 +364,29 @@ void DisplayStatusLine(void)
 
     if (tape_motor == 2)
     {
+        static int cassette_turn=0;
+        
         // Show cassette in green (playing)
-        DSPrint(1, 21, 2, "$%&");
-        DSPrint(1, 22, 2, "DEF");
+        // We do a bit of simple animation on the cassette turning
+        switch (cassette_turn++ & 3)
+        {
+            case 0:
+                DSPrint(1, 21, 2, "$%&");
+                DSPrint(1, 22, 2, "DEF");
+                break;
+            case 1:
+                DSPrint(1, 21, 2, "'()");
+                DSPrint(1, 22, 2, "GHI");
+                break;
+            case 2:
+                DSPrint(1, 21, 2, "*+,");
+                DSPrint(1, 22, 2, "JKL");
+                break;
+            case 3:
+                DSPrint(1, 21, 2, "-./");
+                DSPrint(1, 22, 2, "MNO");
+                break;
+        }
     }
     else
     {
@@ -640,7 +662,10 @@ __attribute__((noinline)) void playback_buffered_keys(uint16_t keys_current)
             BufferKey(KBD_R);    // R
             BufferKey(KBD_U);    // U
             BufferKey(KBD_N);    // N
-            BufferKey(KBD_M);    // M
+            if ( (strcasecmp(strrchr(initial_file, '.'), ".bin") == 0) )
+            {
+                BufferKey(KBD_M);    // M
+            }
             BufferKey(KBD_SHIFT);// <shift>
             BufferKey(KBD_2);    // "
             for (int i=0; i < strlen(initial_file)-4; i++)
@@ -652,6 +677,14 @@ __attribute__((noinline)) void playback_buffered_keys(uint16_t keys_current)
                 if ((initial_file[i] >= '0') && (initial_file[i] <= '9'))
                 {
                     BufferKey(KBD_A + (initial_file[i] - '0'));
+                }
+                if ((initial_file[i] == '-'))
+                {
+                    BufferKey(KBD_DASH);
+                }
+                if ((initial_file[i] == ' '))
+                {
+                    BufferKey(KBD_SPACE);
                 }
             }
         }
@@ -698,16 +731,11 @@ u8 slide_n_glide_key_down   __attribute__((section(".dtcm"))) = 0;
 u8 slide_n_glide_key_left   __attribute__((section(".dtcm"))) = 0;
 u8 slide_n_glide_key_right  __attribute__((section(".dtcm"))) = 0;
 
-// ------------------------------------------------------------------------
-// The main emulation loop is here... call into the Z80 and render frame
-// ------------------------------------------------------------------------
-ITCM_CODE void MicroDS_main(void)
+// -----------------------------------------------
+// This part doesn't need to be in fast memory...
+// -----------------------------------------------
+__attribute__((noinline)) void MicroDS_main_setup(void)
 {
-  static u8 dampenClick = 0;
-  u16 iTx,  iTy;
-  u8 meta_key = 0;
-  u16 last_ds_vsync = 99;
-
   // Setup the debug buffer for DSi use
   debug_init();
 
@@ -732,7 +760,60 @@ ITCM_CODE void MicroDS_main(void)
   newStreamSampleRate();
 
   // Force the sound engine to turn on when we start emulation
-  bStartSoundEngine = 10;
+  bStartSoundEngine = 10;    
+}
+
+// ------------------------------------------------------------------------
+// Mostly debug stuff we handle once per second. Doesn't need fast memory.
+// ------------------------------------------------------------------------
+__attribute__((noinline)) void HandleOncePerSecondTasks(void)
+{
+    char szChai[4];
+
+    read_cassette_counter = 0;
+
+    TIMER1_CR = 0;
+    TIMER1_DATA = 0;
+    TIMER1_CR=TIMER_ENABLE | TIMER_DIV_1024;
+    emuFps = emuActFrames;
+    if (myGlobalConfig.showFPS)
+    {
+        if (emuFps/100) szChai[0] = '0' + emuFps/100;
+        else szChai[0] = ' ';
+        szChai[1] = '0' + (emuFps%100) / 10;
+        szChai[2] = '0' + (emuFps%100) % 10;
+        szChai[3] = 0;
+        DSPrint(0,0,6,szChai);
+    }
+    DisplayStatusLine();
+    emuActFrames = 0;
+}
+
+__attribute__((noinline)) void HandleIconSD(void)
+{
+    if (--sd_write == 0) // Clear the icon area
+    {
+        DSPrint(1,2,0," ");
+        DSPrint(1,3,0," ");
+    }
+    else // Lightning Bolt icon...
+    {
+        DSPrint(1,2,2,";");
+        DSPrint(1,3,2,"[");
+    }
+}
+
+// ------------------------------------------------------------------------
+// The main emulation loop is here... call into the Z80 and render frame
+// ------------------------------------------------------------------------
+ITCM_CODE void MicroDS_main(void)
+{
+  static u8 dampenClick = 0;
+  u16 iTx,  iTy;
+  u8 meta_key = 0;
+  u16 last_ds_vsync = 99;
+  
+  MicroDS_main_setup();
 
   // -----------------------------------------------------------
   // Stay in this loop running the game until the user exits...
@@ -753,25 +834,7 @@ ITCM_CODE void MicroDS_main(void)
         // -------------------------------------------------------------
         if (TIMER1_DATA >= 32728)   //  1000MS (1 sec)
         {
-            char szChai[4];
-
-            read_cassette_counter = 0;
-
-            TIMER1_CR = 0;
-            TIMER1_DATA = 0;
-            TIMER1_CR=TIMER_ENABLE | TIMER_DIV_1024;
-            emuFps = emuActFrames;
-            if (myGlobalConfig.showFPS)
-            {
-                if (emuFps/100) szChai[0] = '0' + emuFps/100;
-                else szChai[0] = ' ';
-                szChai[1] = '0' + (emuFps%100) / 10;
-                szChai[2] = '0' + (emuFps%100) % 10;
-                szChai[3] = 0;
-                DSPrint(0,0,6,szChai);
-            }
-            DisplayStatusLine();
-            emuActFrames = 0;
+            HandleOncePerSecondTasks();
         }
         emuActFrames++;
 
@@ -816,16 +879,7 @@ ITCM_CODE void MicroDS_main(void)
 
         if (sd_write)
         {
-            if (--sd_write == 0) // Clear the icon area
-            {
-                DSPrint(1,2,0," ");
-                DSPrint(1,3,0," ");
-            }
-            else // Lightning Bolt icon...
-            {
-                DSPrint(1,2,2,";");
-                DSPrint(1,3,2,"[");
-            }
+            HandleIconSD();
         }
 
         uint16_t keys_current = keysCurrent();
@@ -1049,7 +1103,7 @@ ITCM_CODE void MicroDS_main(void)
 void useVRAM(void)
 {
     vramSetBankB(VRAM_B_LCD);        // 128K VRAM used for snapshot DCAP buffer - but could be repurposed during emulation ...
-    vramSetBankD(VRAM_D_LCD);        // Not using this for video but 128K of faster RAM always useful!  Mapped at 0x06860000 -   Unused - reserved for future use
+    vramSetBankD(VRAM_D_LCD);        // Not using this for video but 128K of faster RAM always useful!  Mapped at 0x06860000 -   Used for MCX-128 backing RAM
     vramSetBankE(VRAM_E_LCD);        // Not using this for video but 64K of faster RAM always useful!   Mapped at 0x06880000 -   Unused - reserved for future use
     vramSetBankF(VRAM_F_LCD);        // Not using this for video but 16K of faster RAM always useful!   Mapped at 0x06890000 -   Unused - reserved for future use
     vramSetBankG(VRAM_G_LCD);        // Not using this for video but 16K of faster RAM always useful!   Mapped at 0x06894000 -   Unused - reserved for future use
@@ -1226,7 +1280,7 @@ void LoadBIOSFiles(void)
 
     if (size) bBIOS_found = true;
 
-    // And the optional MCX BASIC rom file
+    // And the optional MCX-128 BASIC rom file
                size = ReadFileCarefully("mcx128.bin",              MCXBASIC, 0x4000, 0);
     if (!size) size = ReadFileCarefully("/roms/bios/mcx128.bin",   MCXBASIC, 0x4000, 0);
     if (!size) size = ReadFileCarefully("/data/bios/mcx128.bin",   MCXBASIC, 0x4000, 0);
@@ -1235,6 +1289,15 @@ void LoadBIOSFiles(void)
     if (!size) size = ReadFileCarefully("/roms/bios/mcx128.rom",   MCXBASIC, 0x4000, 0);
     if (!size) size = ReadFileCarefully("/data/bios/mcx128.rom",   MCXBASIC, 0x4000, 0);
 
+    if (!size) size = ReadFileCarefully("mcx-128.bin",             MCXBASIC, 0x4000, 0);
+    if (!size) size = ReadFileCarefully("/roms/bios/mcx-128.bin",  MCXBASIC, 0x4000, 0);
+    if (!size) size = ReadFileCarefully("/data/bios/mcx-128.bin",  MCXBASIC, 0x4000, 0);
+
+    if (!size) size = ReadFileCarefully("mcx-128.rom",             MCXBASIC, 0x4000, 0);
+    if (!size) size = ReadFileCarefully("/roms/bios/mcx-128.rom",  MCXBASIC, 0x4000, 0);
+    if (!size) size = ReadFileCarefully("/data/bios/mcx-128.rom",  MCXBASIC, 0x4000, 0);
+
+    // This is the legacy name prior to MicroDS v1.2... so try it 
     if (!size) size = ReadFileCarefully("mcx.rom",                 MCXBASIC, 0x4000, 0);
     if (!size) size = ReadFileCarefully("/roms/bios/mcx.rom",      MCXBASIC, 0x4000, 0);
     if (!size) size = ReadFileCarefully("/data/bios/mcx.rom",      MCXBASIC, 0x4000, 0);
@@ -1254,7 +1317,7 @@ void LoadBIOSFiles(void)
     if (!size) size = ReadFileCarefully("/roms/bios/mcx32sd_flash.bin", MCX32SD, 0x20000, 0);
     if (!size) size = ReadFileCarefully("/data/bios/mcx32sd_flash.bin", MCX32SD, 0x20000, 0);
 
-    if (!size) // Try looking for the installer
+    if (!size) // Try looking for the MCX32-SD installer if all else fails...
     {
         // Look for the MCXBASIC installer file... try to unpack it into mcx32-sd.bin
         mcx32_sd_unpack_installer("/roms/bios/MCXBASIC 3.1");
