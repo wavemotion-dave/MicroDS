@@ -33,13 +33,14 @@
 
 uint8_t  Memory[MEMORY_SIZE] __attribute__((aligned(8)));                       // 64K Memory Space for the MC-10
 uint8_t  MCX128_SHADOW_RAM[MCX128_SHADOW_RAM_SIZE] __attribute__((aligned(8))); // MC-10 RAM hidden while P1 selects bank 1 for the MCX-128 expansion
+uint8_t Memory_MCX128[0x20000] __attribute__((aligned(8)));                     // The 128K of MCX-128 backing RAM 
 
 uint32_t io_start             __attribute__((section(".dtcm"))) = 0x9000;   // Can be moved up closer to BFFF to allow for more RAM expansion
 uint8_t  counter_read_latch   __attribute__((section(".dtcm"))) = 0x00;     // Reading the high-byte of the Timer-Counter latches the low byte
 
-uint8_t mcx128_ram_bank0      __attribute__((section(".dtcm"))) = 0x00;  // For management of MCX RAM banking
-uint8_t mcx128_ram_bank1      __attribute__((section(".dtcm"))) = 0x00;  // For management of MCX RAM banking
-uint8_t mcx128_rom_bank       __attribute__((section(".dtcm"))) = 0x00;  // For management of MCX ROM banking
+uint8_t mcx128_ram_bank0      __attribute__((section(".dtcm"))) = 0x00;     // For management of MCX RAM banking
+uint8_t mcx128_ram_bank1      __attribute__((section(".dtcm"))) = 0x00;     // For management of MCX RAM banking
+uint8_t mcx128_rom_bank       __attribute__((section(".dtcm"))) = 0x00;     // For management of MCX ROM banking
 
 uint8_t mcx_sd_bank_c000      __attribute__((section(".dtcm"))) = 0x00;     // For management of MCX32-SD ROM banking
 uint8_t mcx_sd_bank_e000      __attribute__((section(".dtcm"))) = 0x00;     // For management of MCX32-SD ROM banking
@@ -47,6 +48,67 @@ uint8_t mcx_sd_bank_e000      __attribute__((section(".dtcm"))) = 0x00;     // F
 uint8_t mcx128_remap_enabled  __attribute__((section(".dtcm"))) = 0;        // For MCX32-SD remap of BASIC vars
 uint8_t tcsr_armed            __attribute__((section(".dtcm"))) = 0;        // Flags (OCF/TOF) that were set when TCSR was last read
 uint32_t beeper_idx           __attribute__((section(".dtcm"))) = 0;        // Flags (OCF/TOF) that were set when TCSR was last read
+
+// Upper byte = column mask
+// Lower byte = row mask
+
+#define KBD_MAP(col, row) (((col) << 8) | (row))
+
+static uint16_t kbd_lookup[256] __attribute__((section(".dtcm"))) =
+{
+    [KBD_ATSIGN] = KBD_MAP(0x01, 0x01),
+    [KBD_H]      = KBD_MAP(0x01, 0x02),
+    [KBD_P]      = KBD_MAP(0x01, 0x04),
+    [KBD_X]      = KBD_MAP(0x01, 0x08),
+    [KBD_0]      = KBD_MAP(0x01, 0x10),
+    [KBD_8]      = KBD_MAP(0x01, 0x20),
+
+    [KBD_A]      = KBD_MAP(0x02, 0x01),
+    [KBD_I]      = KBD_MAP(0x02, 0x02),
+    [KBD_Q]      = KBD_MAP(0x02, 0x04),
+    [KBD_Y]      = KBD_MAP(0x02, 0x08),
+    [KBD_1]      = KBD_MAP(0x02, 0x10),
+    [KBD_9]      = KBD_MAP(0x02, 0x20),
+
+    [KBD_B]      = KBD_MAP(0x04, 0x01),
+    [KBD_J]      = KBD_MAP(0x04, 0x02),
+    [KBD_R]      = KBD_MAP(0x04, 0x04),
+    [KBD_Z]      = KBD_MAP(0x04, 0x08),
+    [KBD_2]      = KBD_MAP(0x04, 0x10),
+    [KBD_COLON]  = KBD_MAP(0x04, 0x20),
+
+    [KBD_C]      = KBD_MAP(0x08, 0x01),
+    [KBD_K]      = KBD_MAP(0x08, 0x02),
+    [KBD_S]      = KBD_MAP(0x08, 0x04),
+    [KBD_3]      = KBD_MAP(0x08, 0x10),
+    [KBD_SEMI]   = KBD_MAP(0x08, 0x20),
+
+    [KBD_D]      = KBD_MAP(0x10, 0x01),
+    [KBD_L]      = KBD_MAP(0x10, 0x02),
+    [KBD_T]      = KBD_MAP(0x10, 0x04),
+    [KBD_4]      = KBD_MAP(0x10, 0x10),
+    [KBD_COMMA]  = KBD_MAP(0x10, 0x20),
+
+    [KBD_E]      = KBD_MAP(0x20, 0x01),
+    [KBD_M]      = KBD_MAP(0x20, 0x02),
+    [KBD_U]      = KBD_MAP(0x20, 0x04),
+    [KBD_5]      = KBD_MAP(0x20, 0x10),
+    [KBD_DASH]   = KBD_MAP(0x20, 0x20),
+
+    [KBD_F]      = KBD_MAP(0x40, 0x01),
+    [KBD_N]      = KBD_MAP(0x40, 0x02),
+    [KBD_V]      = KBD_MAP(0x40, 0x04),
+    [KBD_ENTER]  = KBD_MAP(0x40, 0x08),
+    [KBD_6]      = KBD_MAP(0x40, 0x10),
+    [KBD_PERIOD] = KBD_MAP(0x40, 0x20),
+
+    [KBD_G]      = KBD_MAP(0x80, 0x01),
+    [KBD_O]      = KBD_MAP(0x80, 0x02),
+    [KBD_W]      = KBD_MAP(0x80, 0x04),
+    [KBD_SPACE]  = KBD_MAP(0x80, 0x08),
+    [KBD_7]      = KBD_MAP(0x80, 0x10),
+    [KBD_SLASH]  = KBD_MAP(0x80, 0x20)
+};
 
 // -------------------------------------------------------------
 // MCX window buffers and copy lengths are all 8-byte aligned 
@@ -85,12 +147,28 @@ void mem_init(void)
         memset(MCX128_SHADOW_RAM, 0, sizeof(MCX128_SHADOW_RAM));
     }
 
-    // ----------------------------------------------------------
+    // -------------------------------------------------------------
     // Default machine is 20K (4K internal + 16K RAM expansion)
     // but we allow an expanded 32K version that maps RAM up
     // to the last 256 byte page of memory before the ROM starts.
-    // ----------------------------------------------------------
-    io_start = ((myConfig.machine == MACHINE_32K || myConfig.machine == MACHINE_MCX128 || myConfig.machine == MACHINE_MCX32SD) ? 0xbf00:0x9000);
+    // We also support the MCX-128 and MCX32-SD with their RAM maps.
+    // -------------------------------------------------------------
+    if (myConfig.machine == MACHINE_MCX128)
+    {
+        io_start = 0xBF00;
+    }
+    else if (myConfig.machine == MACHINE_MCX32SD)
+    {
+        io_start = 0xB000;
+    }
+    else if (myConfig.machine == MACHINE_32K)
+    {
+        io_start = 0xBFF0;
+    }
+    else // Standard 20K or 4K machine...
+    {
+        io_start = 0x9000;
+    }    
 
     mcx128_ram_bank0 = 0x00;
     mcx128_ram_bank1 = 0x00;
@@ -158,100 +236,17 @@ ITCM_CODE uint8_t read_kbd_lo(void)
 // -------------------------------------------------------------------------
 ITCM_CODE uint8_t read_kbd_hi(void)
 {
-    uint8_t ret = 0x00;
+    uint8_t ret = 0;
+    uint8_t select = Memory[2];
 
-    // ------------------------------------------------------
-    // For each key that was pressed, we need to run through
-    // the scan algorithm. The MC-10 program will write to
-    // Memory[2] to set the column(s) they are interested in
-    // scanning and this routine will read out the row bit.
-    // ------------------------------------------------------
-    for (int i=0; i<kbd_keys_pressed; i++)
+    for (int i = 0; i < kbd_keys_pressed; i++)
     {
-        uint8_t scan_code = (uint8_t) kbd_keys[i];
+        uint16_t key = kbd_lookup[(uint8_t)kbd_keys[i]];
 
-        if ((Memory[2] & 0x01) == 0)
-        {
-            if (scan_code == KBD_ATSIGN)ret |= 0x01;
-            if (scan_code == KBD_H)     ret |= 0x02;
-            if (scan_code == KBD_P)     ret |= 0x04;
-            if (scan_code == KBD_X)     ret |= 0x08;
-            if (scan_code == KBD_0)     ret |= 0x10;
-            if (scan_code == KBD_8)     ret |= 0x20;
-        }
-
-        if ((Memory[2] & 0x02) == 0)
-        {
-            if (scan_code == KBD_A)     ret |= 0x01;
-            if (scan_code == KBD_I)     ret |= 0x02;
-            if (scan_code == KBD_Q)     ret |= 0x04;
-            if (scan_code == KBD_Y)     ret |= 0x08;
-            if (scan_code == KBD_1)     ret |= 0x10;
-            if (scan_code == KBD_9)     ret |= 0x20;
-        }
-
-        if ((Memory[2] & 0x04) == 0)
-        {
-            if (scan_code == KBD_B)     ret |= 0x01;
-            if (scan_code == KBD_J)     ret |= 0x02;
-            if (scan_code == KBD_R)     ret |= 0x04;
-            if (scan_code == KBD_Z)     ret |= 0x08;
-            if (scan_code == KBD_2)     ret |= 0x10;
-            if (scan_code == KBD_COLON) ret |= 0x20;
-        }
-
-        if ((Memory[2] & 0x08) == 0)
-        {
-            if (scan_code == KBD_C)     ret |= 0x01;
-            if (scan_code == KBD_K)     ret |= 0x02;
-            if (scan_code == KBD_S)     ret |= 0x04;
-            if (scan_code == KBD_3)     ret |= 0x10;
-            if (scan_code == KBD_SEMI)  ret |= 0x20;
-        }
-
-        if ((Memory[2] & 0x10) == 0)
-        {
-            if (scan_code == KBD_D)     ret |= 0x01;
-            if (scan_code == KBD_L)     ret |= 0x02;
-            if (scan_code == KBD_T)     ret |= 0x04;
-            if (scan_code == KBD_4)     ret |= 0x10;
-            if (scan_code == KBD_COMMA) ret |= 0x20;
-        }
-
-        if ((Memory[2] & 0x20) == 0)
-        {
-            if (scan_code == KBD_E)     ret |= 0x01;
-            if (scan_code == KBD_M)     ret |= 0x02;
-            if (scan_code == KBD_U)     ret |= 0x04;
-            if (scan_code == KBD_5)     ret |= 0x10;
-            if (scan_code == KBD_DASH)  ret |= 0x20;
-        }
-
-        if ((Memory[2] & 0x40) == 0)
-        {
-            if (scan_code == KBD_F)     ret |= 0x01;
-            if (scan_code == KBD_N)     ret |= 0x02;
-            if (scan_code == KBD_V)     ret |= 0x04;
-            if (scan_code == KBD_ENTER) ret |= 0x08;
-            if (scan_code == KBD_6)     ret |= 0x10;
-            if (scan_code == KBD_PERIOD)ret |= 0x20;
-        }
-
-        if ((Memory[2] & 0x80) == 0)
-        {
-            if (scan_code == KBD_G)     ret |= 0x01;
-            if (scan_code == KBD_O)     ret |= 0x02;
-            if (scan_code == KBD_W)     ret |= 0x04;
-            if (scan_code == KBD_SPACE) ret |= 0x08;
-            if (scan_code == KBD_7)     ret |= 0x10;
-            if (scan_code == KBD_SLASH) ret |= 0x20;
-        }
+        if (!(select & (key >> 8)))
+            ret |= key;
     }
 
-    // -------------------------------------------------------------
-    // The upper two bits aren't used... we return 11 for those
-    // which mirrors the handling found in the MC-10 java emulator.
-    // -------------------------------------------------------------
     return ~ret;
 }
 
@@ -284,37 +279,37 @@ ITCM_CODE void write_mem_slow(int address, int data)
     {
         if (myConfig.machine == MACHINE_MCX128)
         {
-            if (address < 0x0100 || address >= 0xBF00)
+            if (address >= 0xC000) // In the 'ROM' area?
             {
-                if (address < 0xC000) return;
-
+                // Writes always reach the MCX-128 backing RAM
                 uint8_t bank = (address >= 0xFF00) ? 0 : mcx128_ram_bank0;
                 MCX128_RAM[(bank * 0x10000) + address] = (uint8_t)data;
-
+                
                 // MCX-128 might have RAM in one or both upper 8K banks...
                 if (mcx128_rom_bank == 3 ||
                     ((mcx128_rom_bank == 1 || mcx128_rom_bank == 2) && address < 0xE000))
                 {
                     Memory[address] = (uint8_t)data;
                 }
-                return;
+                // Otherwise we have ROM here so don't update main memory...
             }
-
-            Memory[address] = (uint8_t)data;
-            return;
+            else // On the MCX-128, we allow the write pretty much anywhere else...
+            {
+                Memory[address] = (uint8_t)data;
+            }
         }
-
-        // -------------------------------------------------
-        // Never allow writes to the ROM area - and we
-        // don't yet support banking of RAM in this region.
-        // -------------------------------------------------
-        u8 allow_write = 1;
-
-        // Don't allow writes to either the main BASIC ROM area or the BIOS ROM area...
-        if (address >= 0xB000) allow_write = 0;
-        if ((address >= 0x2000) && (address <= 0x3FFF)) allow_write = 0;
-
-        if (allow_write)  Memory[address] = data;
+        else // For MCX32-SD
+        {
+            // ------------------------------------------------------------------
+            // These ranges are writable for 32K:  $0020-$1FFF, $5000-$AFFF
+            // The main mem_write() routine already handled < $80 and $4000-IO 
+            // start so all we have to allow here is any address below $2000
+            // ------------------------------------------------------------------
+            if (address <= 0x1FFF)
+            {
+                Memory[address] = data;
+            }
+        }
     }
 }
 
@@ -352,6 +347,7 @@ void mcx128_sync_memory_map(void)
 /*
  * MCX-128 RAM windows copied by this handler:
  * Address range     Mapping                                      Copy size
+ * $0020-$007F       P0 RAM                                       hole fills (MAME and vmc10-linux differ here)
  * $0100-$3FFF       P0 RAM (CPU registers/on-chip RAM are below) 0x3F00
  * $4000-$4FFF       Internal RAM when P1=0 (4K mode)
  * $4000-$5FFF       Internal RAM when P1=0 (8K mode)
@@ -380,20 +376,37 @@ __attribute__((noinline)) void mcx128_io_write(int address, int data)
         case 0x00:  // RAM Banking
             if (mcx128_ram_bank0 != (data & 1))
             {
-                uint8_t new_bank = (uint8_t)(data & 1);
-                mcx_copy_u64(MCX128_RAM + (mcx128_ram_bank0 * 0x10000) + 0x0100, Memory + 0x0100, 0x3F00);
-                mcx_copy_u64(Memory + 0x0100, MCX128_RAM + (new_bank * 0x10000) + 0x0100, 0x3F00);
+                uint8_t  new_bank = (uint8_t)(data & 1);
+                uint32_t old_off  = mcx128_ram_bank0 * 0x10000;
+                uint32_t new_off  = new_bank * 0x10000;
+
+                // $04-$07 and $0F are banked RAM on the MCX-128 (not 8-byte aligned, so byte copies)
+                for (int a = 0x04; a <= 0x07; a++)
+                {
+                    MCX128_RAM[old_off + a] = Memory[a];
+                    Memory[a] = MCX128_RAM[new_off + a];
+                }
+                MCX128_RAM[old_off + 0x0F] = Memory[0x0F];
+                Memory[0x0F] = MCX128_RAM[new_off + 0x0F];
+
+                // $20-$7F is banked RAM (but $80-$FF is the shared on-chip RAM and is never banked)
+                mcx_copy_u64(MCX128_RAM + old_off + 0x0020, Memory + 0x0020, 0x60);
+                mcx_copy_u64(Memory + 0x0020, MCX128_RAM + new_off + 0x0020, 0x60);
+
+                // $0100-$3FFF is banked RAM
+                mcx_copy_u64(MCX128_RAM + old_off + 0x0100, Memory + 0x0100, 0x3F00);
+                mcx_copy_u64(Memory + 0x0100, MCX128_RAM + new_off + 0x0100, 0x3F00);
+
                 mcx128_ram_bank0 = new_bank;
                 if (mcx128_rom_bank != 0) mcx128_sync_memory_map();
             }
-
+            
             if (mcx128_ram_bank1 != ((data & 2) >> 1))
             {
                 uint8_t new_bank = (uint8_t)((data & 2) >> 1);
                 uint32_t old_offset = mcx128_ram_bank1 * 0x10000;
                 uint32_t new_offset = new_bank * 0x10000;
-                uint32_t internal_ram_size = (myConfig.videoMemory == VIDEO_8K) ?
-                                             MCX128_SHADOW_RAM_SIZE : MCX128_SHADOW_RAM_SIZE / 2;
+                uint32_t internal_ram_size = (myConfig.videoMemory == VIDEO_8K) ? MCX128_SHADOW_RAM_SIZE : MCX128_SHADOW_RAM_SIZE / 2;
                 uint32_t external_ram_start = 0x4000 + internal_ram_size;
                 uint32_t external_ram_size = 0xBF00 - external_ram_start;
 
@@ -439,7 +452,9 @@ uint8_t mcx128_io_read(int address)
 {
     if (myConfig.machine == MACHINE_MCX128)
     {
-        if ((address & 0x80) == 0)
+        // 0xBF00 - RAM banking readback
+        // 0xBF01 - ROM banking readback
+        if ((address & 0xFF) <= 0x01)
         {
             return (address & 1) ? mcx128_rom_bank : (uint8_t)(mcx128_ram_bank0 | (mcx128_ram_bank1 << 1));
         }
@@ -464,7 +479,7 @@ ITCM_CODE void io_write(int address, int data)
         // 0xBF00 - RAM banking
         // 0xBF01 - ROM banking
         // ---------------------------------------------
-        if ((address & 0x80) == 0)
+        if ((address & 0xFF) <= 0x01)
         {
             mcx128_io_write(address, data);
             return;
@@ -526,14 +541,6 @@ ITCM_CODE void cpu_reg_write(int address, int data)
 
     switch (address)
     {
-        case 0x06: // MCX32-SD 8K bank mapped at 0xC000 (0 = None)
-            if (myConfig.machine == MACHINE_MCX32SD)
-            {
-                mcx_sd_bank_c000 = data;
-                mem_load_rom(0xc000, MCX32SD+(mcx_sd_bank_c000*0x2000), 0x2000);
-            }
-            break;
-
         case 0x04: // MCX32-SD SD-card controller control
             if (myConfig.machine == MACHINE_MCX32SD) mcx32_sd_control_write((uint8_t)data);
             else Memory[address] = (uint8_t)data;
@@ -543,7 +550,16 @@ ITCM_CODE void cpu_reg_write(int address, int data)
             if (myConfig.machine == MACHINE_MCX32SD) mcx32_sd_data_write((uint8_t)data);
             else Memory[address] = (uint8_t)data;
             break;
-
+            
+        case 0x06: // MCX32-SD 8K bank mapped at 0xC000 (0 = None)
+            if (myConfig.machine == MACHINE_MCX32SD)
+            {
+                mcx_sd_bank_c000 = data;
+                mem_load_rom(0xc000, MCX32SD+(mcx_sd_bank_c000*0x2000), 0x2000);
+            }
+            else if (myConfig.machine == MACHINE_MCX128) Memory[address] = (uint8_t)data;
+            break;
+            
         case 0x07: // MCX32-SD 8K bank mapped at 0xE000 (0 = Internal BASIC)
             if (myConfig.machine == MACHINE_MCX32SD)
             {
@@ -551,6 +567,7 @@ ITCM_CODE void cpu_reg_write(int address, int data)
                 if (mcx_sd_bank_e000==0) mem_load_rom(0xe000, MC10BASIC, sizeof(MC10BASIC)); // ROM normally runs here
                 else mem_load_rom(0xe000, MCX32SD+(mcx_sd_bank_e000*0x2000), 0x2000);
             }
+            else if (myConfig.machine == MACHINE_MCX128) Memory[address] = (uint8_t)data;
             break;
 
         case 0x08:  // Timer Control (only bits 0-4 writeable)
@@ -589,10 +606,12 @@ ITCM_CODE void cpu_reg_write(int address, int data)
 
         case 0x1E:
             mcx128_remap_enabled = 0;
+            Memory[address] = data;
             break;
 
         case 0x1F:
             mcx128_remap_enabled = (myConfig.machine == MACHINE_MCX32SD) ? 1:0;
+            Memory[address] = data;
             break;
 
         default:
@@ -615,24 +634,26 @@ ITCM_CODE uint8_t cpu_reg_read(int address)
             return read_kbd_lo() & tape_read();
             break;
 
-        case 0x04: // MCX32-SD Status
+        case 0x04:
             if (myConfig.machine == MACHINE_MCX32SD) return mcx32_sd_status();
-            return 0x03; // Preserve the existing non-MCX32-SD behavior.
-            break;
+            if (myConfig.machine == MACHINE_MCX128)  return Memory[address];
+            return 0x03;
 
         case 0x05: // MCX32-SD SD-card controller data
             if (myConfig.machine == MACHINE_MCX32SD) return mcx32_sd_data_read();
             return Memory[address];
             break;
 
-        case 0x06: // MCX32-SD 8K bank at 0xC000 (0 = None)
-            return mcx_sd_bank_c000;
+        case 0x06:
+            if (myConfig.machine == MACHINE_MCX32SD) return mcx_sd_bank_c000;
+            return Memory[address];
             break;
 
-        case 0x07: // MCX32-SD 8K bank at 0xE000 (0 = Internal BASIC)
-            return mcx_sd_bank_e000;
+        case 0x07:
+            if (myConfig.machine == MACHINE_MCX32SD) return mcx_sd_bank_e000;
+            return Memory[address];
             break;
-
+            
         case 0x08:  // Timer Control/Status - reading it "arms" the flags that are currently set
             tcsr_armed = Memory[0x08] & (TCSR_OCF | TCSR_TOF);
             return Memory[0x08];

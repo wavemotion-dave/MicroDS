@@ -19,9 +19,10 @@
 #define MEMORY_SIZE            0x10000      // 64K Byte for the full M6803 memory map (RAM + Registers + MICROBASIC)
 #define MCX128_RAM_SIZE        0x20000      // 128K of memory for the MCX-128 expansion
 #define MCX128_SHADOW_RAM_SIZE 0x2000       // RAM that preserves/shadows the internal MC-10 RAM when the MCX-128 is in use (4K or 8K)
-#define MCX128_RAM ((uint8_t *)0x06860000)  // VRAM D is mapped here by useVRAM() - we steal it for MCX128 RAM
+#define MCX128_RAM (Memory_MCX128)          // 128K of RAM for the MCX-128
 
 extern unsigned int debug[];
+extern uint8_t  Memory_MCX128[0x20000];
 
 extern uint8_t  Memory[MEMORY_SIZE];                       // 64K RAM for main memory
 extern uint8_t  MCX128_SHADOW_RAM[MCX128_SHADOW_RAM_SIZE]; // MC-10 RAM hidden while P1 selects bank 1 for the MCX-128 expansion
@@ -118,7 +119,7 @@ inline __attribute__((always_inline)) void mem_write(int address, int data)
          {
             Memory[address] = (uint8_t) data;
          }
-         else write_mem_slow(address, data); // MCX-128 and MCX-SD might allow writes here or maybe Shadow RAM
+         else write_mem_slow(address, data); // MCX-128 and MCX32-SD might allow writes here or maybe Shadow RAM
     }
     else cpu_reg_write(address, data);
 }

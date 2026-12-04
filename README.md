@@ -208,6 +208,7 @@ V1.2: 04-Dec-2026 by wavemotion-dave
 * Improved Cassette loading animation.
 * Improved audio sample rate for slightly cleaner sound.
 * Other minor cleanups and tweaks to the icon system as time permitted.
+* V1.2a with tweaks to MCX memory areas allowed for writing for more accurate emulation.
 
 V1.1: 06-Aug-2026 by wavemotion-dave
 * Improved keyboard graphic to sharpen the text.
