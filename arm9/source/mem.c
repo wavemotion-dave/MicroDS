@@ -8,16 +8,16 @@
 //
 // The Micro-DS emulator is offered as-is, without any warranty. Please see readme.md
 // =====================================================================================
-#include    <nds.h>
-#include    <string.h>
-
-#include    "mem.h"
-#include    "tape.h"
-#include    "MicroDS.h"
-#include    "MicroUtils.h"
+#include <nds.h>
+#include <string.h>
+         
+#include "mem.h"
+#include "tape.h"
+#include "MicroDS.h"
+#include "MicroUtils.h"
 
 // ------------------------------------------------------------------------
-// RAM is general is laid out as follows:
+// RAM on the MC-10 in general is laid out as follows:
 //
 // 0000-001F Internal MC6803 Registers (Ports, Timers, etc)
 // 0020-007F Unmapped
@@ -132,20 +132,34 @@ ITCM_CODE static void mcx_copy_u64(void *destination, const void *source, size_t
  */
 void mem_init(void)
 {
-    for (int addr = 0; addr < MEMORY_SIZE; addr++ )
-    {
-        Memory[addr] = 0xFF;
-        if (addr >= 0x0000 && addr < 0x2000) Memory[addr] = 0x00;
-        if (addr >= 0x4000 && addr < 0xB000) Memory[addr] = 0x00;
-    }
-
-    Memory[0xBFFF] = 0x00;  // For the specific IO port
-
+    // ----------------------------------------------------------------------------------
+    // Initialize the memory map... fill with FF and then clear out RAM areas.
+    // Technically the RAM areas would be random, but we use the zero value which 
+    // helps save state compression and really no program should rely on random values.
+    // ----------------------------------------------------------------------------------
+    memset(Memory, 0xFF, sizeof(Memory));   // Fill with FF and clear below
+    Memory[0xBFFF] = 0x00;                  // For the MC-10 IO/VDG port
+    memset(Memory+0x0000, 0x00, 0x100);     // CPU on-chip RAM and CPU registers
+    memset(Memory+0x4000, 0x00, 0x1000);    // Internal RAM / VDG Memory
+    
     if (myConfig.machine == MACHINE_MCX128)
     {
+        memset(Memory+0x0000, 0x00, 0xC000); // Clear pretty much everything not ROM
         memset(MCX128_RAM, 0, MCX128_RAM_SIZE);
         memset(MCX128_SHADOW_RAM, 0, sizeof(MCX128_SHADOW_RAM));
     }
+    else if (myConfig.machine == MACHINE_MCX32SD)
+    {
+        memset(Memory+0x0000, 0x00, 0xB000); // Clear pretty much everything up to IO space
+    }
+    else if (myConfig.machine == MACHINE_32K)
+    {
+        memset(Memory+0x0000, 0x00, 0xC000); // Clear pretty much everything not ROM
+    }
+    else // We are a 20K machine
+    {
+        memset(Memory+0x5000, 0x00, 0x4000); // Clear 16K Expansion RAM
+    }   
 
     // -------------------------------------------------------------
     // Default machine is 20K (4K internal + 16K RAM expansion)
@@ -345,7 +359,28 @@ void mcx128_sync_memory_map(void)
 }
 
 /*
+ * MCX-128 Memory Map looks as follows:
+ * -------------------------------------------------
+ * 0000 - 0003 : 6803 Ports
+ * 0004 - 0007 : Expansion RAM
+ * 0008 - 000E : 6803 Status / Control
+ * 000F        : Expansion RAM
+ * 0010 - 0013 : 6803 UART
+ * 0014        : 6803 RAM Control Reg
+ * 0015 - 001F : Unused
+ * 0020 - 007F : Expansion RAM
+ * 0080 - 00FF : On-chip CPU RAM / Expansion RAM
+ * 0100 - 3FFF : Expansion RAM
+ * 4000 - 4FFF : Built-In RAM / Expansion RAM
+ * 5000 - BEFF : Expansion RAM
+ * BF00        : RAM Bank Control Reg
+ * BF01        : ROM Map Control Reg
+ * BF80 - BFFF : Keyboard / VDG / Sound
+ * C000 - DFFF : EPROM or Expansion RAM
+ * E000 - FFFF : Built-in ROM, EPROM or Expansion RAM
+ * 
  * MCX-128 RAM windows copied by this handler:
+ * -------------------------------------------------
  * Address range     Mapping                                      Copy size
  * $0020-$007F       P0 RAM                                       hole fills (MAME and vmc10-linux differ here)
  * $0100-$3FFF       P0 RAM (CPU registers/on-chip RAM are below) 0x3F00
@@ -602,6 +637,10 @@ ITCM_CODE void cpu_reg_write(int address, int data)
             cpu.compare &= 0xFF00;
             cpu.compare |= data;
             Memory[address] = data;
+            break;
+
+        case 0x14:  // MCX-128 RAM Control Register
+            // Direct Page RAM map not yet modeled... nothing known uses it...
             break;
 
         case 0x1E:

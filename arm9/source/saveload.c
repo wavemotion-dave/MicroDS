@@ -30,12 +30,25 @@
 
 #define MICRO_SAVE_VER   0x0008     // Change this if the basic format of the .SAV file changes. Invalidates older .sav files.
 
-u8 CompressBuffer[128*1024];
-
 char szLoadFile[MAX_FILENAME_LEN+1];
 char tmpStr[34];
 
 uint8_t spare[16] = {0};
+
+// ----------------------------------------------------------------------------------------------
+// The compression buffer is a reuse of the MCX32-SD buffer so as not to waste precious DS RAM.
+// We simply preserve that buffer, use the memory for compression, then restore it back.
+// ----------------------------------------------------------------------------------------------
+void PreserveCompressBuffer(void)
+{
+    memcpy((u16*)0x06860000, CompressBuffer, 0x20000);
+}
+
+void RestoreCompressBuffer(void)
+{
+    memcpy(CompressBuffer, (u16*)0x06860000, 0x20000);
+}
+
 
 void MicroSaveState()
 {
@@ -65,8 +78,11 @@ void MicroSaveState()
       szLoadFile[len-1] = 'v';
   }
 
-  DSPrint(0,2,2,">?");
-  DSPrint(0,3,2,"^_");
+  // Show lightning bolt briefly on write
+  DSPrint(1,2,2,";");
+  DSPrint(1,3,2,"[");
+  
+  PreserveCompressBuffer();
 
   FILE *handle = fopen(szLoadFile, "wb+");
   if (handle != NULL)
@@ -146,8 +162,8 @@ void MicroSaveState()
     }
 
     WAITVBL;WAITVBL;WAITVBL;WAITVBL;WAITVBL;WAITVBL;WAITVBL;
-    DSPrint(0,2,0,"  ");
-    DSPrint(0,3,0,"  ");
+    DSPrint(1,2,0," ");
+    DSPrint(1,3,0," ");
   }
   else
   {
@@ -155,6 +171,8 @@ void MicroSaveState()
       DSPrint(0,0,0,tmpStr);
   }
   fclose(handle);
+  
+  RestoreCompressBuffer();
 }
 
 
@@ -190,12 +208,15 @@ void MicroLoadState()
   }
 
   memset(spare, 0x00, sizeof(spare));
+  
+  PreserveCompressBuffer();
 
   FILE *handle = fopen(szLoadFile, "rb");
   if (handle != NULL)
   {
-    DSPrint(0,2,2,"<=");
-    DSPrint(0,3,2,"\\]");
+    // Show lightning bolt briefly on read  
+    DSPrint(1,2,2,";");
+    DSPrint(1,3,2,"[");
 
     // Read Version
     u16 save_ver = 0xBEEF;
@@ -303,8 +324,8 @@ void MicroLoadState()
         }
 
         WAITVBL;WAITVBL;WAITVBL;WAITVBL;WAITVBL;WAITVBL;
-        DSPrint(0,2,0,"  ");
-        DSPrint(0,3,0,"  ");
+        DSPrint(1,2,0," ");
+        DSPrint(1,3,0," ");
       }
   }
   else
@@ -315,6 +336,8 @@ void MicroLoadState()
   }
 
     fclose(handle);
+    
+    RestoreCompressBuffer();
 }
 
 // End of file

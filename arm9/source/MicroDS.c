@@ -342,9 +342,12 @@ void ShowDebugger(void)
 // The status line shows the status of the Emulation System
 // on the top line of the bottom DS display.
 // ------------------------------------------------------------
+u8 shift_key_direct = 0;
+u8 ctrl_key_direct = 0;
+
 void DisplayStatusLine(void)
 {
-    if (shift_key)
+    if (shift_key || shift_key_direct)
     {
         DSPrint(6, 23, 2, "@");
     }
@@ -353,7 +356,7 @@ void DisplayStatusLine(void)
         DSPrint(6, 23, 6, " ");
     }
 
-    if (ctrl_key)
+    if (ctrl_key || ctrl_key_direct)
     {
         DSPrint(10, 23, 6, "@");
     }
@@ -366,8 +369,8 @@ void DisplayStatusLine(void)
     {
         static int cassette_turn=0;
         
-        // Show cassette in green (playing)
-        // We do a bit of simple animation on the cassette turning
+        // Show cassette in green (playing) icon.
+        // We do a bit of simple animation on the cassette turning.
         switch (cassette_turn++ & 3)
         {
             case 0:
@@ -387,12 +390,37 @@ void DisplayStatusLine(void)
                 DSPrint(1, 22, 2, "MNO");
                 break;
         }
+        
+        // Show a progress bar on loading... roughly broken
+        // down into six segments - good enough.
+        switch (tape_pos / (file_size / 6))
+        {
+            case 0:
+                DSPrint(1, 23, 2, "012");
+                break;
+            case 1:
+                DSPrint(1, 23, 2, "345");
+                break;
+            case 2:
+                DSPrint(1, 23, 2, "678");
+                break;
+            case 3:
+                DSPrint(1, 23, 2, "PQR");
+                break;
+            case 4:
+                DSPrint(1, 23, 2, "STU");
+                break;
+            default:
+                DSPrint(1, 23, 2, "VWX");
+                break;
+        }
     }
     else
     {
         // Show cassette in white (stopped)
         DSPrint(1, 21, 2, "!\"#");
         DSPrint(1, 22, 2, "ABC");
+        DSPrint(1, 23, 0, "   "); // Progress bar erase
     }
 }
 
@@ -1053,6 +1081,8 @@ ITCM_CODE void MicroDS_main(void)
                   // ------------------------------------------------------------------------------------------------------
                   // There are 10 NDS buttons that can be mapped (D-Pad, XYAB, L/R) - we allow mapping these to MC-10 keys.
                   // ------------------------------------------------------------------------------------------------------
+                  shift_key_direct = 0;
+                  ctrl_key_direct = 0;
                   for (u8 i=0; i<10; i++)
                   {
                       if (nds_key & NDS_keyMap[i])
@@ -1070,6 +1100,9 @@ ITCM_CODE void MicroDS_main(void)
                              else if (kbd_key == KBD_SEMI)  kbd_key = KBD_M;
                              else if (kbd_key == KBD_M)     kbd_key = KBD_SEMI;
                           }
+                          
+                          if (kbd_key == KBD_SHIFT) shift_key_direct = 1;
+                          if (kbd_key == KBD_CTRL) ctrl_key_direct = 1;
 
                           kbd_keys[kbd_keys_pressed++] = kbd_key;
                       }
@@ -1103,7 +1136,7 @@ ITCM_CODE void MicroDS_main(void)
 void useVRAM(void)
 {
     vramSetBankB(VRAM_B_LCD);        // 128K VRAM used for snapshot DCAP buffer - but could be repurposed during emulation ...
-    vramSetBankD(VRAM_D_LCD);        // Not using this for video but 128K of faster RAM always useful!  Mapped at 0x06860000 -   Used for MCX-128 backing RAM
+    vramSetBankD(VRAM_D_LCD);        // Not using this for video but 128K of faster RAM always useful!  Mapped at 0x06860000 -   128K used for Compress Buffer save/restore
     vramSetBankE(VRAM_E_LCD);        // Not using this for video but 64K of faster RAM always useful!   Mapped at 0x06880000 -   Unused - reserved for future use
     vramSetBankF(VRAM_F_LCD);        // Not using this for video but 16K of faster RAM always useful!   Mapped at 0x06890000 -   Unused - reserved for future use
     vramSetBankG(VRAM_G_LCD);        // Not using this for video but 16K of faster RAM always useful!   Mapped at 0x06894000 -   Unused - reserved for future use

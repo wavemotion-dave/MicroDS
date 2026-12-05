@@ -53,6 +53,8 @@ extern unsigned char MCXBASIC[0x4000];
 extern unsigned char ALICE4K[0x2000];
 extern unsigned char MCX32SD[0x20000];
 
+#define CompressBuffer MCX32SD              // We steal the 128K of buffer here for Save State snapshots... it's preserved and restored as needed
+
 extern char last_path[MAX_FILENAME_LEN];
 extern char last_file[MAX_FILENAME_LEN];
 
@@ -211,5 +213,6 @@ extern void BufferKey(u8 key);
 extern void ProcessBufferedKeys(void);
 extern void MicroDSChangeKeymap(void);
 extern void LoadFavorites(void);
-
+extern void PreserveCompressBuffer(void);
+extern void RestoreCompressBuffer(void);
 #endif // _MICRO_UTILS_H_

@@ -56,7 +56,7 @@ bool screenshotbmp(const char* filename) {
     // We steal this from the compression buffer which is not
     // otherwise used except when save/loading save states.
     // ---------------------------------------------------------
-    extern u8 CompressBuffer[];
+    PreserveCompressBuffer();
     u8 *temp = (u8*)CompressBuffer;
 
     HEADER *header= (HEADER*)temp;
@@ -95,6 +95,8 @@ bool screenshotbmp(const char* filename) {
     DC_FlushAll();
     fwrite(temp, 1, 256 * 192 * 2 + sizeof(INFOHEADER) + sizeof(HEADER), file);
     fclose(file);
+    
+    RestoreCompressBuffer();
     return true;
 }
 
