@@ -18,8 +18,8 @@
 #include    "semigraph.h"
 #include    "MicroUtils.h"
 
-#define VDG_MEMORY_READ(address) \
-    (mcx128_ram_bank1 ? MCX128_SHADOW_RAM[(address) & (MCX128_SHADOW_RAM_SIZE - 1)] : Memory[(address)])
+// For the MCX-128, we might need to redirect to the other shadow bank...
+#define VDG_MEMORY_READ(address) Video_RAM[(address)];
 
 /* -----------------------------------------
    Module functions
@@ -386,6 +386,7 @@ ITCM_CODE void vdg_render_alpha_semi4(int vdg_mem_base)
         video_memory_mask = 0x7FFF; // Only if we have 8K available...
     }    
 
+    u8 *Video_RAM = (mcx128_ram_bank1 ? (MCX128_SHADOW_RAM-0x4000) : Memory);
     for ( row = 0; row < SCREEN_HEIGHT_CHAR; row++ )
     {
         row_address = row * SCREEN_WIDTH_CHAR + vdg_mem_base;
@@ -473,6 +474,7 @@ ITCM_CODE void vdg_render_semi6(int vdg_mem_base)
         video_memory_mask = 0x7FFF; // Only if we have 8K available...
     }    
 
+    u8 *Video_RAM = (mcx128_ram_bank1 ? (MCX128_SHADOW_RAM-0x4000) : Memory);
     for ( row = 0; row < SCREEN_HEIGHT_CHAR; row++ )
     {
         row_address = row * SCREEN_WIDTH_CHAR + vdg_mem_base;
@@ -571,6 +573,7 @@ ITCM_CODE void vdg_render_resl_graph(video_mode_t mode, int vdg_mem_base)
         video_memory_mask = 0x7FFF; // Only if we have 8K available...
     }
 
+    u8 *Video_RAM = (mcx128_ram_bank1 ? (MCX128_SHADOW_RAM-0x4000) : Memory);
     for ( vdg_mem_offset = 0; vdg_mem_offset < video_mem; vdg_mem_offset++)
     {
         pixels_byte = VDG_MEMORY_READ((vdg_mem_offset + vdg_mem_base) & video_memory_mask);
@@ -652,6 +655,7 @@ ITCM_CODE void vdg_render_color_graph(video_mode_t mode, int vdg_mem_base)
         video_memory_mask = 0x7FFF; // Only if we have 8K available...
     }    
 
+    u8 *Video_RAM = (mcx128_ram_bank1 ? (MCX128_SHADOW_RAM-0x4000) : Memory);
     if ( mode == GRAPHICS_1C )
     {
         uint16_t *pixRowPtr = (uint16_t *)pixel_row;
@@ -736,6 +740,8 @@ ITCM_CODE void vdg_render_highresolution(video_mode_t mode, int vdg_mem_base)
     {
         video_memory_mask = 0x7FFF; // Only if we have 8K available...
     }    
+    
+    u8 *Video_RAM = (mcx128_ram_bank1 ? (MCX128_SHADOW_RAM-0x4000) : Memory);
     
     for ( vdg_mem_offset = 0; vdg_mem_offset < video_mem; vdg_mem_offset++)
     {

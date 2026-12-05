@@ -33,7 +33,7 @@
 
 uint8_t  Memory[MEMORY_SIZE] __attribute__((aligned(8)));                       // 64K Memory Space for the MC-10
 uint8_t  MCX128_SHADOW_RAM[MCX128_SHADOW_RAM_SIZE] __attribute__((aligned(8))); // MC-10 RAM hidden while P1 selects bank 1 for the MCX-128 expansion
-uint8_t Memory_MCX128[0x20000] __attribute__((aligned(8)));                     // The 128K of MCX-128 backing RAM 
+uint8_t  *Memory_MCX128;//[0x20000] __attribute__((aligned(8)));                     // The 128K of MCX-128 backing RAM 
 
 uint32_t io_start             __attribute__((section(".dtcm"))) = 0x9000;   // Can be moved up closer to BFFF to allow for more RAM expansion
 uint8_t  counter_read_latch   __attribute__((section(".dtcm"))) = 0x00;     // Reading the high-byte of the Timer-Counter latches the low byte
@@ -114,13 +114,29 @@ static uint16_t kbd_lookup[256] __attribute__((section(".dtcm"))) =
 // MCX window buffers and copy lengths are all 8-byte aligned 
 // so we perform the copy as fast as we can in 64-bit chunks...
 // -------------------------------------------------------------
-ITCM_CODE static void mcx_copy_u64(void *destination, const void *source, size_t bytes)
+__attribute__((noinline)) ITCM_CODE static void mcx_copy_u64(void *destination, const void *source, size_t bytes)
 {
-    uint64_t *dst = destination;
-    const uint64_t *src = source;
-    size_t words = bytes / sizeof(*dst);
+    u32 *dst = destination;
+    const u32 *src = source;
 
-    for (size_t i = 0; i < words; i++) dst[i] = src[i];
+    size_t count = bytes >> 5;
+
+    while (count--)
+    {
+        asm volatile(
+            "ldmia %0!, {r2, r3}\n"
+            "stmia %1!, {r2, r3}\n"
+            "ldmia %0!, {r2, r3}\n"
+            "stmia %1!, {r2, r3}\n"
+            "ldmia %0!, {r2, r3}\n"
+            "stmia %1!, {r2, r3}\n"
+            "ldmia %0!, {r2, r3}\n"
+            "stmia %1!, {r2, r3}\n"
+            : "+r"(src), "+r"(dst)
+            :
+            : "r2", "r3", "memory"
+        );
+    }
 }
 
 /*------------------------------------------------
@@ -402,7 +418,7 @@ void mcx128_sync_memory_map(void)
  * from the emulation and the decision was made to not harm performance for the
  * multitude of games for the odd game or two that uses the MCX-128 banking.
  */
-__attribute__((noinline)) void mcx128_io_write(int address, int data)
+ITCM_CODE __attribute__((noinline)) void mcx128_io_write(int address, int data)
 {
     Memory[address] = data; // These ports can be read back
 

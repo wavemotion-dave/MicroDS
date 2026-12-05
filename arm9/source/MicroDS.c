@@ -36,6 +36,7 @@
 #include "cpu.h"
 #include "mem.h"
 #include "tape.h"
+#include "wram.h"
 #include "printf.h"
 
 // -----------------------------------------------------------------
@@ -81,7 +82,7 @@ u16 timingFrames    __attribute__((section(".dtcm"))) = 0;
 // We must have the MC10 MICROBASIC ROM/BIOS in order to run the emulation
 // ----------------------------------------------------------------------------------
 u8 bBIOS_found      = false;
-u8 bMCX128_found       = false;
+u8 bMCX128_found    = false;
 u8 bMCX32SD_found   = false;
 u8 bALICE_found     = false;
 
@@ -1377,6 +1378,7 @@ void LoadBIOSFiles(void)
     if (size) bALICE_found = true;
 }
 
+
 /************************************************************************************
  * Program entry point - check if an argument has been passed in probably from TWL++
  ***********************************************************************************/
@@ -1397,6 +1399,15 @@ int main(int argc, char **argv)
     TIMER2_DATA=0;
     TIMER2_CR=TIMER_ENABLE|TIMER_DIV_1024;
     dsInstallSoundEmuFIFO();
+    
+    if (isDSiMode())
+    {
+        Memory_MCX128 = WRAM_Allocate(WRAM_SIZE_256K); // Grab 256K block
+    }
+    else // fallback is malloc()
+    {
+        Memory_MCX128 = malloc(128 * 1024);
+    }
 
     // -----------------------------------------------------------------
     // And do an initial load of configuration... We'll match it up

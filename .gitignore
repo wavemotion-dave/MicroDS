@@ -6,3 +6,5 @@ arm9/build/
 *.elf
 
 Extras/
+
+arm9/MicroDS.asm

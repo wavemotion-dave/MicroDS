@@ -22,7 +22,7 @@
 #define MCX128_RAM (Memory_MCX128)          // 128K of RAM for the MCX-128
 
 extern unsigned int debug[];
-extern uint8_t  Memory_MCX128[0x20000];
+extern uint8_t  *Memory_MCX128;
 
 extern uint8_t  Memory[MEMORY_SIZE];                       // 64K RAM for main memory
 extern uint8_t  MCX128_SHADOW_RAM[MCX128_SHADOW_RAM_SIZE]; // MC-10 RAM hidden while P1 selects bank 1 for the MCX-128 expansion
