@@ -29,7 +29,6 @@ void vdg_render_semi6(int vdg_mem_base);
 void vdg_render_resl_graph(video_mode_t mode, int vdg_mem_base);
 void vdg_render_color_graph(video_mode_t mode, int vdg_mem_base);
 void vdg_render_highresolution(video_mode_t mode, int vdg_mem_base);
-void vdg_render_highresolution_mono(video_mode_t mode, int vdg_mem_base);
 
 video_mode_t vdg_get_mode(void);
 
@@ -348,14 +347,7 @@ ITCM_CODE void vdg_render(void)
             break;
 
         case GRAPHICS_6R:
-            if (myConfig.videoMemory == VIDEO_8K)
-            {
-                vdg_render_highresolution(current_vdg_mode, vdg_mem_base);
-            }
-            else
-            {
-                vdg_render_highresolution_mono(current_vdg_mode, vdg_mem_base);
-            }
+            vdg_render_highresolution(current_vdg_mode, vdg_mem_base);
             break;
 
         default:
@@ -717,64 +709,10 @@ ITCM_CODE void vdg_render_color_graph(video_mode_t mode, int vdg_mem_base)
     }
 }
 
-// ------------------------------------------------------------------------
-// Handler for GRAPHICS_6R - The MC-10 does not have proper color-burst
-// signal like the Coco 2 and so the artifacting doesn't really happen.
-// Therefore, we just output this as pure mono (White/Black or Green/Black)
-// No need to get fancy, virtually nothing on the MC-10 uses this anyway.
-// ------------------------------------------------------------------------
-ITCM_CODE void vdg_render_highresolution_mono(video_mode_t mode, int vdg_mem_base)
-{
-    int         vdg_mem_offset;
-    int         video_mem;
-    uint8_t     pixels_byte, fg_color;
-    uint32_t   *screen_buffer;
-    uint8_t     pix_char = 0;
-
-    if ( Memory[0xbfff] & PIA_COLOR_SET )
-    {
-        fg_color = colors[DEF_COLOR_CSS_1];
-    }
-    else
-    {
-        fg_color = colors[DEF_COLOR_CSS_0];
-    }
-
-    screen_buffer = (uint32_t *) (0x06000000);
-
-    video_mem = resolution[mode][RES_MEM];
-    uint8_t bDoubleRez = ((resolution[mode][RES_ROW_REP]) > 1) ? 1:0;
-
-    for ( vdg_mem_offset = 0; vdg_mem_offset < video_mem; vdg_mem_offset++)
-    {
-        pixels_byte = VDG_MEMORY_READ(vdg_mem_offset + vdg_mem_base);
-
-        if (fg_color == FB_GREEN)
-        {
-            *screen_buffer++ = color_artifact_mono_1[(pixels_byte>>4) & 0x0F];
-            *screen_buffer++ = color_artifact_mono_1[pixels_byte & 0x0F];
-        }
-        else
-        {
-            *screen_buffer++ = color_artifact_mono_0[(pixels_byte>>4) & 0x0F];
-            *screen_buffer++ = color_artifact_mono_0[pixels_byte & 0x0F];
-        }
-
-        // Check if full line rendered... 32 chars (256 pixels)
-        if (++pix_char & 0x20)
-        {
-            pix_char = 0;
-            if (bDoubleRez)
-            {
-                memcpy(screen_buffer, screen_buffer-64, SCREEN_WIDTH_PIX);
-                screen_buffer += 64;
-            }
-        }
-    }
-}
-
 // --------------------------------------------------------------------------
 // Handler for GRAPHICS_6R with MCX support for color-burst and more memory.
+// The user should have selected the 8K internal RAM or else this won't look
+// quite right!
 // --------------------------------------------------------------------------
 ITCM_CODE void vdg_render_highresolution(video_mode_t mode, int vdg_mem_base)
 {
@@ -792,9 +730,16 @@ ITCM_CODE void vdg_render_highresolution(video_mode_t mode, int vdg_mem_base)
 
     last_pixel = ((Memory[vdg_mem_base] & 0xC0) == 0xC0) ? FB_BUFF : FB_BLACK;
     
+    u16 video_memory_mask = 0x4FFF; // Stock MC-10
+    
+    if (myConfig.videoMemory == VIDEO_8K)
+    {
+        video_memory_mask = 0x7FFF; // Only if we have 8K available...
+    }    
+    
     for ( vdg_mem_offset = 0; vdg_mem_offset < video_mem; vdg_mem_offset++)
     {
-        pixels_byte = Memory[vdg_mem_offset + vdg_mem_base];
+        pixels_byte = VDG_MEMORY_READ((vdg_mem_offset + vdg_mem_base) & video_memory_mask);
 
         if (last_pixel)
         {
