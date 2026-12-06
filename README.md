@@ -210,6 +210,15 @@ And then move the soundbank.h file to the arm9/sources directory
 
 Versions :
 -----------------------
+V1.3: 06-Dec-2026 by wavemotion-dave
+* New progress bar on tape load (small red bar under the tape as games load).
+* Improved MC-10 beeper audio quality. Timestamp toggles per scanline and box-filter to fix jitter and polarity glitches.
+* Improved use of icons for save state / SD card read and write.
+* Improved VDG output for improved accuracy and optimized for speed.
+* Use of NWRAM for MCX-128 memory swaps on DSi for improved performance.
+* Tweaks to MCX memory areas allowed for writing for more accurate emulation.
+* General cleanup, commenting and refactoring for clarity as time allowed.
+
 V1.2: 04-Dec-2026 by wavemotion-dave
 * Added support for the MCX32-SD expansion. See readme.md for details on use.
 * Improved banking (RAM and ROM) handling for MCX-128 for more accurate emulation.
@@ -218,7 +227,6 @@ V1.2: 04-Dec-2026 by wavemotion-dave
 * Improved Cassette loading animation.
 * Improved audio sample rate for slightly cleaner sound.
 * Other minor cleanups and tweaks to the icon system as time permitted.
-* V1.2a with tweaks to MCX memory areas allowed for writing for more accurate emulation.
 
 V1.1: 06-Aug-2026 by wavemotion-dave
 * Improved keyboard graphic to sharpen the text.

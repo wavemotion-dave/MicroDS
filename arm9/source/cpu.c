@@ -60,41 +60,41 @@
  * These functions manipulate global variable,
  * CPU registers and CC flags.
  */
-uint8_t adc(uint8_t acc, uint8_t byte);
-uint8_t add(uint8_t acc, uint8_t byte);
-uint8_t addx(uint8_t acc, uint8_t byte);
-void    addd(uint16_t word);
-uint8_t and(uint8_t acc, uint8_t byte);
-uint8_t asl(uint8_t byte);
-uint8_t asr(uint8_t byte);
-void    bit(uint8_t acc, uint8_t byte);
-uint8_t clr(void);
-void    cmp(uint8_t arg, uint8_t byte);
-void    cmp16(uint16_t arg, uint16_t word);
-uint8_t com(uint8_t byte);
-void    wai(void);
-void    daa(void);
-uint8_t dec(uint8_t byte);
-uint8_t decc(uint8_t byte);
-uint8_t eor(uint8_t acc, uint8_t byte);
-uint8_t inc(uint8_t byte);
-uint8_t lsr(uint8_t byte);
-uint8_t lsl(uint8_t byte);
+uint8_t  adc(uint8_t acc, uint8_t byte);
+uint8_t  add(uint8_t acc, uint8_t byte);
+uint8_t  addx(uint8_t acc, uint8_t byte);
+void     addd(uint16_t word);
+uint8_t  and(uint8_t acc, uint8_t byte);
+uint8_t  asl(uint8_t byte);
+uint8_t  asr(uint8_t byte);
+void     bit(uint8_t acc, uint8_t byte);
+uint8_t  clr(void);
+void     cmp(uint8_t arg, uint8_t byte);
+void     cmp16(uint16_t arg, uint16_t word);
+uint8_t  com(uint8_t byte);
+void     wai(void);
+void     daa(void);
+uint8_t  dec(uint8_t byte);
+uint8_t  decc(uint8_t byte);
+uint8_t  eor(uint8_t acc, uint8_t byte);
+uint8_t  inc(uint8_t byte);
+uint8_t  lsr(uint8_t byte);
+uint8_t  lsl(uint8_t byte);
 uint16_t lsr16(uint16_t word);
 uint16_t lsl16(uint16_t word);
-uint8_t lsl(uint8_t byte);
-uint8_t neg(uint8_t byte);
-uint8_t ngc(uint8_t byte);
-uint8_t or(uint8_t acc, uint8_t byte);
-void    orcc(uint8_t byte);
-uint8_t rol(uint8_t byte);
-uint8_t ror(uint8_t byte);
-void    rti(void);
-uint8_t sbc(uint8_t acc, uint8_t byte);
-uint8_t sub(uint8_t acc, uint8_t byte);
-void    subd(uint16_t word);
-void    swi(void);
-void    tst(uint8_t byte);
+uint8_t  lsl(uint8_t byte);
+uint8_t  neg(uint8_t byte);
+uint8_t  ngc(uint8_t byte);
+uint8_t  or(uint8_t acc, uint8_t byte);
+void     orcc(uint8_t byte);
+uint8_t  rol(uint8_t byte);
+uint8_t  ror(uint8_t byte);
+void     rti(void);
+uint8_t  sbc(uint8_t acc, uint8_t byte);
+uint8_t  sub(uint8_t acc, uint8_t byte);
+void     subd(uint16_t word);
+void     swi(void);
+void     tst(uint8_t byte);
 
 /* CPU op-code support functions
  */
@@ -119,13 +119,13 @@ void    set_cc(uint8_t value);
    Module globals
 ----------------------------------------- */
 
-/* MC6803 register file
+/* MC6803 CPU State and Flags... kept in fast memory
  */
-cpu_state_t cpu  __attribute__((section(".dtcm")));
-
-struct cc_t cc __attribute__((section(".dtcm")));
+cpu_state_t cpu          __attribute__((section(".dtcm")));
+struct cc_t cc           __attribute__((section(".dtcm")));
 
 int cpu_cycle_deficit    __attribute__((section(".dtcm"))) = 0;
+int cycles_this_scanline __attribute__((section(".dtcm"))) = 0;
 
 /*------------------------------------------------
  * cpu_init()
@@ -183,6 +183,14 @@ void cpu_check_reset(void)
     }
 }
 
+/*------------------------------------------------
+ * cpu_tick_timer()
+ *
+ *  Update the CPU timer based on the number of cycles executed...
+ *
+ *  param:  Nothing
+ *  return: Nothing
+ */
 static inline __attribute__((always_inline)) void cpu_tick_timer(int cycles)
 {
     if ((uint16_t)(cpu.compare - cpu.counter - 1) < cycles)
@@ -191,6 +199,7 @@ static inline __attribute__((always_inline)) void cpu_tick_timer(int cycles)
     }
 
     cpu.counter += cycles;
+
     if (cpu.counter & 0xFFFF0000) // Overflow
     {
         cpu.counter &= 0xFFFF;
@@ -215,27 +224,16 @@ ITCM_CODE void cpu_run(void)
     uint16_t    operand16;
     int         op_code;
 
-    int cycles_this_scanline = cpu_cycle_deficit;
-    
+    cycles_this_scanline = cpu_cycle_deficit;
+
     while (1)
     {
         if (cpu.cpu_state) // Something OTHER than CPU_EXEC - might be CPU halted (WAI instruction) or a CPU Exception
         {
             if (cpu.cpu_state == CPU_HALTED)
             {
-                // If we are halted, we still clock the timers...
-                for (int i=0; i<CPU_CYCLES_PER_LINE; i++)
-                {
-                    if (++cpu.counter == cpu.compare)
-                    {
-                        Memory[0x08] |= TCSR_OCF;
-                    }
-                    if (cpu.counter & 0xFFFF0000) // Overflow
-                    {
-                        cpu.counter &= 0xFFFF;
-                        Memory[0x08] |= TCSR_TOF;
-                    }
-                }
+                // If we are halted, we still clock the timers for a full scanline...
+                cpu_tick_timer(CPU_CYCLES_PER_LINE);
 
                 if ( !(cc.i) && (Memory[0x08] & TCSR_TOF) && (Memory[0x08] & TCSR_ETOI) )
                 {
@@ -317,7 +315,7 @@ ITCM_CODE void cpu_run(void)
                 cpu.pc = (mem_read(VEC_OCF) << 8) + mem_read(VEC_OCF+1);
             }
         }
-        
+
         // Fetch the OP Code directly from memory
         op_code = mem_read_pc(cpu.pc++);
 
@@ -1622,9 +1620,9 @@ inline __attribute__((always_inline)) void daa(void)
 
     uint8_t origH = cc.h;
     uint8_t origC = cc.c;
-    
+
     cpu.ab.ab.a = add(cpu.ab.ab.a, temp);
-    
+
     cc.h = origH;
     cc.c |= origC;
 }

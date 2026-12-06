@@ -15,9 +15,9 @@ include $(DEVKITARM)/ds_rules
 
 export TARGET		:=	MicroDS
 export TOPDIR		:=	$(CURDIR)
-export VERSION		:=  1.2c
+export VERSION		:=  1.3
 
-ICON 		:= -b $(CURDIR)/logo.bmp "MicroDS $(VERSION);wavemotion-dave;https://github.com/wavemotion-dave/MicroDS" 
+ICON 		:= -b $(CURDIR)/logo.bmp "MicroDS $(VERSION);wavemotion-dave;https://github.com/wavemotion-dave/MicroDS"
 
 .PHONY: $(TARGET).arm7 $(TARGET).arm9
 
@@ -31,11 +31,11 @@ all: $(TARGET).nds
 #---------------------------------------------------------------------------------
 $(TARGET).nds	:	arm7/$(TARGET).elf arm9/$(TARGET).elf
 	ndstool	-c $(TARGET).nds -7 arm7/$(TARGET).elf -9 arm9/$(TARGET).elf $(ICON)
-  
+
 #---------------------------------------------------------------------------------
 arm7/$(TARGET).elf:
 	$(MAKE) -C arm7
-	
+
 #---------------------------------------------------------------------------------
 arm9/$(TARGET).elf:
 	$(MAKE) -C arm9

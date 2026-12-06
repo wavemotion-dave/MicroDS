@@ -56,7 +56,6 @@ extern u8 bMCX128_found;
 extern u8 bMCX32SD_found;
 extern u8 bALICE_found;
 extern u8 sd_write;
-extern s16 beeper_vol[2];
 
 extern void BottomScreenOptions(void);
 extern void BottomScreenKeyboard(void);

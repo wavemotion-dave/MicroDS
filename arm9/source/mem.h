@@ -35,7 +35,12 @@ extern uint8_t  mcx_sd_bank_e000;
 extern uint32_t io_start;
 extern uint8_t  mcx128_remap_enabled;
 extern uint8_t  tcsr_armed;
-extern uint32_t beeper_idx;
+
+#define BEEP_MAX 12   // a toggle needs >= ~5 cycles (STA), so 57 cycles can't exceed this
+extern u8 beeper_cyc[BEEP_MAX];
+extern u8 beeper_cnt;
+extern u8 beeper_start;
+extern u8 beeper_now;
 
 // These are for Register at Memory[8]
 #define TCSR_OLVL   0x01  // Output Level
@@ -46,7 +51,6 @@ extern uint32_t beeper_idx;
 #define TCSR_TOF    0x20  // Timer Overflow Flag
 #define TCSR_OCF    0x40  // Output Compare Flag
 #define TCSR_ICF    0x80  // Input Capture Flag
-
 
 extern void     mem_init(void);
 extern void     mem_load_rom(int addr_start, const uint8_t *buffer, int length);

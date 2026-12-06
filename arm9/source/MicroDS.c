@@ -52,7 +52,7 @@ u32 DY = 0;
 u8 MC10BASIC[0x2000]          = {0};  // We keep the Tandy MC-10 BASIC/BIOS here (8K ROM)
 u8 MCXBASIC[0x4000]           = {0};  // We keep the homebrew MCXBASIC here (16K ROM)
 u8 ALICE4K[0x2000]            = {0};  // We keep the Alice4K BASIC/BIOS here (8K ROM)
-u8 MCX32SD[0x20000]            = {0};  // We keep the homebrew MCX-SD BIOS/BASIC here (128K ROM)
+u8 MCX32SD[0x20000]           = {0};  // We keep the homebrew MCX-SD BIOS/BASIC here (128K ROM)
 
 u8 TapeBuffer[MAX_FILE_SIZE];     // This is where we keep the raw untouched tape file as read from the SD card
 
@@ -69,7 +69,7 @@ char last_file[MAX_FILENAME_LEN]    = "";
 // --------------------------------------------------
 // A few housekeeping vars to help with emulation...
 // --------------------------------------------------
-u8 bottom_screen     = 0;
+u8 bottom_screen    __attribute__((section(".dtcm"))) = 0;
 
 // ---------------------------------------------------------------------------
 // Some timing and frame rate comutations to keep the emulation on pace...
@@ -81,29 +81,31 @@ u16 timingFrames    __attribute__((section(".dtcm"))) = 0;
 // ----------------------------------------------------------------------------------
 // We must have the MC10 MICROBASIC ROM/BIOS in order to run the emulation
 // ----------------------------------------------------------------------------------
-u8 bBIOS_found      = false;
-u8 bMCX128_found    = false;
-u8 bMCX32SD_found   = false;
-u8 bALICE_found     = false;
-
-u8 soundEmuPause     __attribute__((section(".dtcm"))) = 1;       // Set to 1 to pause (mute) sound, 0 is sound unmuted (sound channels active)
+u8 bBIOS_found      __attribute__((section(".dtcm"))) = false;
+u8 bMCX128_found    __attribute__((section(".dtcm"))) = false;
+u8 bMCX32SD_found   __attribute__((section(".dtcm"))) = false;
+u8 bALICE_found     __attribute__((section(".dtcm"))) = false;
 
 // -----------------------------------------------------------------------------------------------
-// This set of critical vars is what determines the machine type -
+// This set of critical vars is what determines the machine type and other housekeeping vars...
 // -----------------------------------------------------------------------------------------------
-u8 micro_mode        __attribute__((section(".dtcm"))) = 0;       // See defines for the various modes...
-u8 kbd_key           __attribute__((section(".dtcm"))) = 0;       // 0 if no key pressed, othewise the ASCII key (e.g. 'A', 'B', '3', etc)
-u16 nds_key          __attribute__((section(".dtcm"))) = 0;       // 0 if no key pressed, othewise the NDS keys from keysCurrent() or similar
-u8 last_mapped_key   __attribute__((section(".dtcm"))) = 0;       // The last mapped key which has been pressed - used for key click feedback
-u8 kbd_keys_pressed  __attribute__((section(".dtcm"))) = 0;       // Each frame we check for keys pressed - since we can map keyboard keys to the NDS, there may be several pressed at once
-u8 kbd_keys[12]      __attribute__((section(".dtcm")));           // Up to 12 possible keys pressed at the same time (we have 12 NDS physical buttons though it's unlikely that more than 2 or maybe 3 would be pressed)
-u16 vusCptVBL        __attribute__((section(".dtcm"))) = 0;       // We use this as a basic timer for the splash screen
+u8 micro_mode           __attribute__((section(".dtcm"))) = 0;       // See defines for the various modes...
+u8 kbd_key              __attribute__((section(".dtcm"))) = 0;       // 0 if no key pressed, othewise the ASCII key (e.g. 'A', 'B', '3', etc)
+u16 nds_key             __attribute__((section(".dtcm"))) = 0;       // 0 if no key pressed, othewise the NDS keys from keysCurrent() or similar
+u8 last_mapped_key      __attribute__((section(".dtcm"))) = 0;       // The last mapped key which has been pressed - used for key click feedback
+u8 kbd_keys_pressed     __attribute__((section(".dtcm"))) = 0;       // Each frame we check for keys pressed - since we can map keyboard keys to the NDS, there may be several pressed at once
+u8 kbd_keys[12]         __attribute__((section(".dtcm"))) = {0};     // Up to 12 possible keys pressed at the same time (we have 12 NDS physical buttons though it's unlikely that more than 2 or maybe 3 would be pressed)
+u16 vusCptVBL           __attribute__((section(".dtcm"))) = 0;       // We use this as a basic timer for the splash screen
+u8 bStartSoundEngine    __attribute__((section(".dtcm"))) = 0;       // Set to true to unmute sound after 1 frame of rendering...
+u8 touch_debounce       __attribute__((section(".dtcm"))) = 0;       // A bit of touch-screen debounce
+u8 key_debounce         __attribute__((section(".dtcm"))) = 0;       // A bit of key debounce to ensure the key is held pressed for a minimum amount of time
+u8 soundEmuPause        __attribute__((section(".dtcm"))) = 1;       // Set to 1 to pause (mute) sound, 0 is sound unmuted (sound channels active)
+u8 shift_key            __attribute__((section(".dtcm"))) = 0;       // When SHIFT is pressed
+u8 ctrl_key             __attribute__((section(".dtcm"))) = 0;       // When CONTROL is pressed
+u8 last_kbd_key         __attribute__((section(".dtcm"))) = 0;       // Last key pressed
 
-u8 bStartSoundEngine = 0;      // Set to true to unmute sound after 1 frame of rendering...
 int bg0, bg1, bg0b, bg1b;      // Some vars for NDS background screen handling
 volatile u16 ds_vsync = 0;     // To sync output and reduce tearing...
-u8 touch_debounce = 0;         // A bit of touch-screen debounce
-u8 key_debounce = 0;           // A bit of key debounce to ensure the key is held pressed for a minimum amount of time
 
 // The DS/DSi has 12 keys that can be mapped... we only allow mapping the first 10 (START and SELECT have special meaning for the MC-10 emulation)
 u16 NDS_keyMap[12] __attribute__((section(".dtcm"))) = {KEY_UP, KEY_LEFT, KEY_DOWN, KEY_RIGHT, KEY_A, KEY_B, KEY_X, KEY_Y, KEY_R, KEY_L, KEY_START, KEY_SELECT};
@@ -140,12 +142,13 @@ mm_stream myStream __attribute__((section(".dtcm")));
 #define WAVE_DIRECT_BUF_SIZE 2047
 u16 mixer_read      __attribute__((section(".dtcm"))) = 0;
 u16 mixer_write     __attribute__((section(".dtcm"))) = 0;
-s16 mixer[WAVE_DIRECT_BUF_SIZE+1];
+
+s16 mixer[WAVE_DIRECT_BUF_SIZE+1] __attribute__((section(".dtcm"))) = {0};
 
 // The games normally run at the proper 100% speed, but user can override from 80% to 130%
 u16 GAME_SPEED_NTSC[] __attribute__((section(".dtcm"))) = {546, 497, 455, 416, 420, 607 };
 
-u16 catch_up        __attribute__((section(".dtcm"))) = 0;
+u16 catch_up          __attribute__((section(".dtcm"))) = 0;
 
 // -------------------------------------------------------------------------------------------
 // maxmod will call this routine when the buffer is half-empty and requests that
@@ -154,7 +157,7 @@ u16 catch_up        __attribute__((section(".dtcm"))) = 0;
 // -------------------------------------------------------------------------------------------
 s16 last_sample __attribute__((section(".dtcm"))) = 0;
 int breather    __attribute__((section(".dtcm"))) = 0;
-extern u16 dac_output;
+
 ITCM_CODE mm_word OurSoundMixer(mm_word len, mm_addr dest, mm_stream_formats format)
 {
     if (soundEmuPause)  // If paused, just "mix" in mute sound chip... all channels are OFF
@@ -191,26 +194,45 @@ ITCM_CODE mm_word OurSoundMixer(mm_word len, mm_addr dest, mm_stream_formats for
 // --------------------------------------------------------------------------------------------
 // This is called when we want to sample the audio directly - we grab 2x sound samples.
 // --------------------------------------------------------------------------------------------
-s16 mixbuf[4]       __attribute__((section(".dtcm")));
-s16 beeper_vol[2]   __attribute__((section(".dtcm"))) = {0,0};
+#define LINE_CYC   57
+#define HALF_CYC   28
+#define SCALE0     ((0x1AFF << 16) / HALF_CYC)
+#define SCALE1     ((0x1AFF << 16) / (LINE_CYC - HALF_CYC))
 
 ITCM_CODE void processDirectAudio(void)
 {
-    u8 num_samples = 2;
+    u32 hi0 = 0, hi1 = 0, t_prev = 0;
+    u8  lvl = beeper_start;
+
+    for (u8 i = 0; i <= beeper_cnt; i++)
+    {
+        u32 t = (i < beeper_cnt) ? beeper_cyc[i] : LINE_CYC;
+        if (t > LINE_CYC) t = LINE_CYC;
+        if (lvl)
+        {
+            if (t <= HALF_CYC)           hi0 += t - t_prev;
+            else if (t_prev >= HALF_CYC) hi1 += t - t_prev;
+            else { hi0 += HALF_CYC - t_prev; hi1 += t - HALF_CYC; }
+        }
+        t_prev = t; lvl ^= 1;
+    }
+    beeper_start = beeper_now;   // always carry state forward, even if we skip output
+    beeper_cnt   = 0;
 
     if (breather) return;
 
-    if (catch_up) {catch_up--; num_samples=6;} // Queue nearly empty... catch up
+    s16 s0 = (hi0 * SCALE0) >> 16;
+    s16 s1 = (hi1 * SCALE1) >> 16;
 
-    for (u8 i=0; i<num_samples; i++)
+    u8 num_samples = 2;
+    if (catch_up) { catch_up--; num_samples = 6; }
+
+    for (u8 i = 0; i < num_samples; i++)
     {
-        mixer[mixer_write] = beeper_vol[0];
-        if (beeper_idx == 2) {beeper_vol[0] = beeper_vol[1];} // If we had a 2nd sample on this scanline, shift it into the lower position
-        mixer_write++; mixer_write &= WAVE_DIRECT_BUF_SIZE;
-        if (((mixer_write+1)&WAVE_DIRECT_BUF_SIZE) == mixer_read) {breather = 1024; break;} // Let the buffer drain a bit...
+        mixer[mixer_write] = (i == 0) ? s0 : s1;   // extras (catch-up) just hold the end level
+        mixer_write = (mixer_write + 1) & WAVE_DIRECT_BUF_SIZE;
+        if (((mixer_write + 1) & WAVE_DIRECT_BUF_SIZE) == mixer_read) { breather = 1024; break; }
     }
-    
-    beeper_idx=0;
 }
 
 // -----------------------------------------------------------------------------------------------
@@ -369,7 +391,7 @@ void DisplayStatusLine(void)
     if (tape_motor == 2)
     {
         static int cassette_turn=0;
-        
+
         // Show cassette in green (playing) icon.
         // We do a bit of simple animation on the cassette turning.
         switch (cassette_turn++ & 3)
@@ -391,7 +413,7 @@ void DisplayStatusLine(void)
                 DSPrint(1, 22, 2, "MNO");
                 break;
         }
-        
+
         // Show a progress bar on loading... roughly broken
         // down into six segments - good enough.
         switch (tape_pos / (file_size / 6))
@@ -527,10 +549,6 @@ u8 MiniMenu(void)
 // that we can feed into the key processing handler in mem.c when the
 // IO port is read at 0xbfff and port 3.
 // -------------------------------------------------------------------------
-
-u8 shift_key = 0;
-u8 ctrl_key = 0;
-u8 last_kbd_key = 0;
 
 u8 handle_keyboard_press(u16 iTx, u16 iTy)  // Tandy MC-10 keyboard mapping
 {
@@ -789,13 +807,13 @@ __attribute__((noinline)) void MicroDS_main_setup(void)
   newStreamSampleRate();
 
   // Force the sound engine to turn on when we start emulation
-  bStartSoundEngine = 10;    
+  bStartSoundEngine = 10;
 }
 
 // ------------------------------------------------------------------------
 // Mostly debug stuff we handle once per second. Doesn't need fast memory.
 // ------------------------------------------------------------------------
-__attribute__((noinline)) void HandleOncePerSecondTasks(void)
+static __attribute__((noinline)) void HandleOncePerSecondTasks(void)
 {
     char szChai[4];
 
@@ -818,7 +836,7 @@ __attribute__((noinline)) void HandleOncePerSecondTasks(void)
     emuActFrames = 0;
 }
 
-__attribute__((noinline)) void HandleIconSD(void)
+static __attribute__((noinline)) void HandleIconSD(void)
 {
     if (--sd_write == 0) // Clear the icon area
     {
@@ -832,6 +850,15 @@ __attribute__((noinline)) void HandleIconSD(void)
     }
 }
 
+static __attribute__((noinline)) void HandleSnapshot(void)
+{
+    DSPrint(2,0,0,"SNAPSHOT");
+    screenshot();
+    debug_save();
+    WAITVBL;WAITVBL;WAITVBL;WAITVBL;WAITVBL;WAITVBL;
+    DSPrint(2,0,0,"        ");
+}
+
 // ------------------------------------------------------------------------
 // The main emulation loop is here... call into the Z80 and render frame
 // ------------------------------------------------------------------------
@@ -841,7 +868,7 @@ ITCM_CODE void MicroDS_main(void)
   u16 iTx,  iTy;
   u8 meta_key = 0;
   u16 last_ds_vsync = 99;
-  
+
   MicroDS_main_setup();
 
   // -----------------------------------------------------------
@@ -1016,11 +1043,7 @@ ITCM_CODE void MicroDS_main(void)
               }
               else if ((nds_key & KEY_L) && (nds_key & KEY_R) && (nds_key & KEY_Y))
               {
-                    DSPrint(2,0,0,"SNAPSHOT");
-                    screenshot();
-                    debug_save();
-                    WAITVBL;WAITVBL;WAITVBL;WAITVBL;WAITVBL;WAITVBL;
-                    DSPrint(2,0,0,"        ");
+                    HandleSnapshot();
               }
               else if  (nds_key & (KEY_UP | KEY_DOWN | KEY_LEFT | KEY_RIGHT | KEY_A | KEY_B | KEY_START | KEY_SELECT | KEY_R | KEY_L | KEY_X | KEY_Y))
               {
@@ -1101,7 +1124,7 @@ ITCM_CODE void MicroDS_main(void)
                              else if (kbd_key == KBD_SEMI)  kbd_key = KBD_M;
                              else if (kbd_key == KBD_M)     kbd_key = KBD_SEMI;
                           }
-                          
+
                           if (kbd_key == KBD_SHIFT) shift_key_direct = 1;
                           if (kbd_key == KBD_CTRL) ctrl_key_direct = 1;
 
@@ -1331,7 +1354,7 @@ void LoadBIOSFiles(void)
     if (!size) size = ReadFileCarefully("/roms/bios/mcx-128.rom",  MCXBASIC, 0x4000, 0);
     if (!size) size = ReadFileCarefully("/data/bios/mcx-128.rom",  MCXBASIC, 0x4000, 0);
 
-    // This is the legacy name prior to MicroDS v1.2... so try it 
+    // This is the legacy name prior to MicroDS v1.2... so try it
     if (!size) size = ReadFileCarefully("mcx.rom",                 MCXBASIC, 0x4000, 0);
     if (!size) size = ReadFileCarefully("/roms/bios/mcx.rom",      MCXBASIC, 0x4000, 0);
     if (!size) size = ReadFileCarefully("/data/bios/mcx.rom",      MCXBASIC, 0x4000, 0);
@@ -1399,7 +1422,7 @@ int main(int argc, char **argv)
     TIMER2_DATA=0;
     TIMER2_CR=TIMER_ENABLE|TIMER_DIV_1024;
     dsInstallSoundEmuFIFO();
-    
+
     if (isDSiMode())
     {
         Memory_MCX128 = WRAM_Allocate(WRAM_SIZE_256K); // Grab 256K block

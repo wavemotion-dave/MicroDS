@@ -28,7 +28,7 @@
 
 #include "lzav.h"
 
-#define MICRO_SAVE_VER   0x0008     // Change this if the basic format of the .SAV file changes. Invalidates older .sav files.
+#define MICRO_SAVE_VER   0x0009     // Change this if the basic format of the .SAV file changes. Invalidates older .sav files.
 
 char szLoadFile[MAX_FILENAME_LEN+1];
 char tmpStr[34];
@@ -81,7 +81,7 @@ void MicroSaveState()
   // Show lightning bolt briefly on write
   DSPrint(1,2,2,";");
   DSPrint(1,3,2,"[");
-  
+
   PreserveCompressBuffer();
 
   FILE *handle = fopen(szLoadFile, "wb+");
@@ -126,6 +126,10 @@ void MicroSaveState()
     if (retVal) retVal = fwrite(&mcx_sd_bank_e000,        sizeof(mcx_sd_bank_e000),     1, handle);
     if (retVal) retVal = fwrite(&mcx128_remap_enabled,    sizeof(mcx128_remap_enabled), 1, handle);
     if (retVal) retVal = fwrite(&tcsr_armed,              sizeof(tcsr_armed),           1, handle);
+    if (retVal) retVal = fwrite(beeper_cyc,               sizeof(beeper_cyc),           1, handle);
+    if (retVal) retVal = fwrite(&beeper_cnt,              sizeof(beeper_cnt),           1, handle);
+    if (retVal) retVal = fwrite(&beeper_start,            sizeof(beeper_start),         1, handle);
+    if (retVal) retVal = fwrite(&beeper_now,              sizeof(beeper_now),           1, handle);
 
     // And some spare bytes we can eat into as needed without bumping the SAVE version
     if (retVal) retVal = fwrite(spare,                    16,                           1, handle);
@@ -171,7 +175,7 @@ void MicroSaveState()
       DSPrint(0,0,0,tmpStr);
   }
   fclose(handle);
-  
+
   RestoreCompressBuffer();
 }
 
@@ -208,13 +212,13 @@ void MicroLoadState()
   }
 
   memset(spare, 0x00, sizeof(spare));
-  
+
   PreserveCompressBuffer();
 
   FILE *handle = fopen(szLoadFile, "rb");
   if (handle != NULL)
   {
-    // Show lightning bolt briefly on read  
+    // Show lightning bolt briefly on read
     DSPrint(1,2,2,";");
     DSPrint(1,3,2,"[");
 
@@ -272,6 +276,10 @@ void MicroLoadState()
         if (retVal) retVal = fread(&mcx_sd_bank_e000,        sizeof(mcx_sd_bank_e000),     1, handle);
         if (retVal) retVal = fread(&mcx128_remap_enabled,    sizeof(mcx128_remap_enabled), 1, handle);
         if (retVal) retVal = fread(&tcsr_armed,              sizeof(tcsr_armed),           1, handle);
+        if (retVal) retVal = fread(beeper_cyc,               sizeof(beeper_cyc),           1, handle);
+        if (retVal) retVal = fread(&beeper_cnt,              sizeof(beeper_cnt),           1, handle);
+        if (retVal) retVal = fread(&beeper_start,            sizeof(beeper_start),         1, handle);
+        if (retVal) retVal = fread(&beeper_now,              sizeof(beeper_now),           1, handle);
 
         // And some spare bytes we can eat into as needed without bumping the SAVE version
         if (retVal) retVal = fread(spare,                    16,                           1, handle);
@@ -296,7 +304,7 @@ void MicroLoadState()
             if (retVal) retVal = fread(&comp_len,          sizeof(comp_len), 1, handle);
             if (retVal) retVal = fread(&CompressBuffer,    comp_len,         1, handle);
             (void)lzav_decompress( CompressBuffer, MCX128_SHADOW_RAM, comp_len, sizeof(MCX128_SHADOW_RAM) );
-            
+
             // Restore the 128K of MCX memory as two chunks of 64K - this is the lower 64K
             if (retVal) retVal = fread(&comp_len,          sizeof(comp_len), 1, handle);
             if (retVal) retVal = fread(&CompressBuffer,    comp_len,         1, handle);
@@ -336,7 +344,7 @@ void MicroLoadState()
   }
 
     fclose(handle);
-    
+
     RestoreCompressBuffer();
 }
 

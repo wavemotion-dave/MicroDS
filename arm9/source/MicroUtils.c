@@ -899,6 +899,10 @@ void SetDefaultGameConfig(void)
     {
         myConfig.machine = MACHINE_MCX32SD; // Must be MCX32-SD
     }
+    if (strcasecmp(initial_file, "DIGDUG.C10") == 0)
+    {
+        myConfig.machine = MACHINE_MCX32SD; // Must be MCX32-SD
+    }
     if (strcasecmp(initial_file, "STARRUN.C10") == 0)
     {
         myConfig.machine = MACHINE_MCX32SD; // Must be MCX32-SD

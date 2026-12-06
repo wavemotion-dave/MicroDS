@@ -180,7 +180,7 @@ void vdg_init(void)
                 case 0xF: color_translation_32a[color][i] = (colors[color]<<0)  | (colors[color]<<8) | (colors[color]<<16) | (colors[color]<<24);    break;
             }
         }
-        
+
         // Semigraphics uses a Black Background always
         for (int i=0; i<16; i++)
         {
@@ -229,7 +229,7 @@ void vdg_init(void)
         }
         color_artifact_mono_1[pixels_byte] = (buf[3] << 24) | (buf[2] << 16) | (buf[1] << 8) | (buf[0] << 0);
     }
-    
+
     // ---------------------------------------------------------------------------------
     // Pre-render the artifact color modes for fast look-up and 32-bit writes for speed
     // ---------------------------------------------------------------------------------
@@ -237,7 +237,7 @@ void vdg_init(void)
     {
         uint8_t pixel = 0;
         uint8_t last_pixel;
-        
+
         buffer_index = 0;
         last_pixel = FB_BLACK;
         for ( uint8_t element = 0x08; element != 0; element >>= 1)
@@ -380,11 +380,11 @@ ITCM_CODE void vdg_render_alpha_semi4(int vdg_mem_base)
         color_set = FB_LTGRN;
 
     u16 video_memory_mask = 0x4FFF; // Stock MC-10
-    
+
     if (myConfig.videoMemory == VIDEO_8K)
     {
         video_memory_mask = 0x7FFF; // Only if we have 8K available...
-    }    
+    }
 
     u8 *Video_RAM = (mcx128_ram_bank1 ? (MCX128_SHADOW_RAM-0x4000) : Memory);
     for ( row = 0; row < SCREEN_HEIGHT_CHAR; row++ )
@@ -468,11 +468,11 @@ ITCM_CODE void vdg_render_semi6(int vdg_mem_base)
         color_set = DEF_COLOR_CSS_0;
 
     u16 video_memory_mask = 0x4FFF; // Stock MC-10
-    
+
     if (myConfig.videoMemory == VIDEO_8K)
     {
         video_memory_mask = 0x7FFF; // Only if we have 8K available...
-    }    
+    }
 
     u8 *Video_RAM = (mcx128_ram_bank1 ? (MCX128_SHADOW_RAM-0x4000) : Memory);
     for ( row = 0; row < SCREEN_HEIGHT_CHAR; row++ )
@@ -567,7 +567,7 @@ ITCM_CODE void vdg_render_resl_graph(video_mode_t mode, int vdg_mem_base)
     }
 
     u16 video_memory_mask = 0x4FFF; // Stock MC-10
-    
+
     if (myConfig.videoMemory == VIDEO_8K)
     {
         video_memory_mask = 0x7FFF; // Only if we have 8K available...
@@ -647,13 +647,13 @@ ITCM_CODE void vdg_render_color_graph(video_mode_t mode, int vdg_mem_base)
         color_set = 4;
     else
         color_set = 0;
-        
+
     u16 video_memory_mask = 0x4FFF; // Stock MC-10
-    
+
     if (myConfig.videoMemory == VIDEO_8K)
     {
         video_memory_mask = 0x7FFF; // Only if we have 8K available...
-    }    
+    }
 
     u8 *Video_RAM = (mcx128_ram_bank1 ? (MCX128_SHADOW_RAM-0x4000) : Memory);
     if ( mode == GRAPHICS_1C )
@@ -733,16 +733,16 @@ ITCM_CODE void vdg_render_highresolution(video_mode_t mode, int vdg_mem_base)
     uint8_t bDoubleRez = ((resolution[mode][RES_ROW_REP]) > 1) ? 1:0;
 
     last_pixel = ((Memory[vdg_mem_base] & 0xC0) == 0xC0) ? FB_BUFF : FB_BLACK;
-    
+
     u16 video_memory_mask = 0x4FFF; // Stock MC-10
-    
+
     if (myConfig.videoMemory == VIDEO_8K)
     {
         video_memory_mask = 0x7FFF; // Only if we have 8K available...
-    }    
-    
+    }
+
     u8 *Video_RAM = (mcx128_ram_bank1 ? (MCX128_SHADOW_RAM-0x4000) : Memory);
-    
+
     for ( vdg_mem_offset = 0; vdg_mem_offset < video_mem; vdg_mem_offset++)
     {
         pixels_byte = VDG_MEMORY_READ((vdg_mem_offset + vdg_mem_base) & video_memory_mask);
@@ -755,7 +755,7 @@ ITCM_CODE void vdg_render_highresolution(video_mode_t mode, int vdg_mem_base)
         {
             *screen_buffer++ = color_artifact_0[(pixels_byte>>4) & 0x0F];
         }
-        
+
         if (pixels_byte & 0x10)
         {
             *screen_buffer++ = color_artifact_1[pixels_byte & 0x0F];
@@ -764,7 +764,7 @@ ITCM_CODE void vdg_render_highresolution(video_mode_t mode, int vdg_mem_base)
         {
             *screen_buffer++ = color_artifact_0[pixels_byte & 0x0F];
         }
-        
+
         last_pixel = (pixels_byte & 1) ? FB_BUFF : FB_BLACK;
 
         // Check if full line rendered... 32 chars (256 pixels)
@@ -772,7 +772,7 @@ ITCM_CODE void vdg_render_highresolution(video_mode_t mode, int vdg_mem_base)
         {
             pix_char = 0;
             if (bDoubleRez)
-            {                
+            {
                 memcpy(screen_buffer, screen_buffer-64, SCREEN_WIDTH_PIX);
                 screen_buffer += 64;
             }
