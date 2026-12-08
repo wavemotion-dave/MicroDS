@@ -33,7 +33,7 @@ extern uint8_t  mcx128_rom_bank;
 extern uint8_t  mcx_sd_bank_c000;
 extern uint8_t  mcx_sd_bank_e000;
 extern uint32_t io_start;
-extern uint8_t  mcx128_remap_enabled;
+extern uint8_t  mcx_remap_enabled;
 extern uint8_t  tcsr_armed;
 
 #define BEEP_MAX 12   // a toggle needs >= ~5 cycles (STA), so 57 cycles can't exceed this

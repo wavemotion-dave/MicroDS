@@ -1020,7 +1020,8 @@ void LoadConfig(void)
         SetDefaultGameConfig();
         SetDefaultGlobalConfig();
         SaveConfig(FALSE);
-    }}
+    }
+}
 
 // -------------------------------------------------------------------------
 // Try to match our loaded game to a configuration my matching CRCs

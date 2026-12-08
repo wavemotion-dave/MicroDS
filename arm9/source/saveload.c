@@ -124,7 +124,7 @@ void MicroSaveState()
     if (retVal) retVal = fwrite(&mcx128_rom_bank,         sizeof(mcx128_rom_bank),      1, handle);
     if (retVal) retVal = fwrite(&mcx_sd_bank_c000,        sizeof(mcx_sd_bank_c000),     1, handle);
     if (retVal) retVal = fwrite(&mcx_sd_bank_e000,        sizeof(mcx_sd_bank_e000),     1, handle);
-    if (retVal) retVal = fwrite(&mcx128_remap_enabled,    sizeof(mcx128_remap_enabled), 1, handle);
+    if (retVal) retVal = fwrite(&mcx_remap_enabled,       sizeof(mcx_remap_enabled),    1, handle);
     if (retVal) retVal = fwrite(&tcsr_armed,              sizeof(tcsr_armed),           1, handle);
     if (retVal) retVal = fwrite(beeper_cyc,               sizeof(beeper_cyc),           1, handle);
     if (retVal) retVal = fwrite(&beeper_cnt,              sizeof(beeper_cnt),           1, handle);
@@ -274,7 +274,7 @@ void MicroLoadState()
         if (retVal) retVal = fread(&mcx128_rom_bank,         sizeof(mcx128_rom_bank),      1, handle);
         if (retVal) retVal = fread(&mcx_sd_bank_c000,        sizeof(mcx_sd_bank_c000),     1, handle);
         if (retVal) retVal = fread(&mcx_sd_bank_e000,        sizeof(mcx_sd_bank_e000),     1, handle);
-        if (retVal) retVal = fread(&mcx128_remap_enabled,    sizeof(mcx128_remap_enabled), 1, handle);
+        if (retVal) retVal = fread(&mcx_remap_enabled,       sizeof(mcx_remap_enabled),    1, handle);
         if (retVal) retVal = fread(&tcsr_armed,              sizeof(tcsr_armed),           1, handle);
         if (retVal) retVal = fread(beeper_cyc,               sizeof(beeper_cyc),           1, handle);
         if (retVal) retVal = fread(&beeper_cnt,              sizeof(beeper_cnt),           1, handle);

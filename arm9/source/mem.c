@@ -45,7 +45,7 @@ uint8_t mcx128_rom_bank       __attribute__((section(".dtcm"))) = 0x00;     // F
 uint8_t mcx_sd_bank_c000      __attribute__((section(".dtcm"))) = 0x00;     // For management of MCX32-SD ROM banking
 uint8_t mcx_sd_bank_e000      __attribute__((section(".dtcm"))) = 0x00;     // For management of MCX32-SD ROM banking
 
-uint8_t mcx128_remap_enabled  __attribute__((section(".dtcm"))) = 0;        // For MCX32-SD remap of BASIC vars
+uint8_t mcx_remap_enabled     __attribute__((section(".dtcm"))) = 0;        // For MCX32-SD remap of BASIC vars
 uint8_t tcsr_armed            __attribute__((section(".dtcm"))) = 0;        // Flags (OCF/TOF) that were set when TCSR was last read
 
 u8 beeper_cyc[BEEP_MAX] __attribute__((section(".dtcm")));
@@ -170,7 +170,7 @@ void mem_init(void)
     }
     else if (myConfig.machine == MACHINE_MCX32SD)
     {
-        memset(Memory+0x0000, 0x00, 0xB000); // Clear pretty much everything up to IO space
+        memset(Memory+0x4000, 0x00, 0x1000); // Clear pretty much everything up to IO space
     }
     else if (myConfig.machine == MACHINE_32K)
     {
@@ -213,7 +213,7 @@ void mem_init(void)
 
     counter_read_latch = 0x00;
 
-    mcx128_remap_enabled = 0;
+    mcx_remap_enabled = 0;
 
     tcsr_armed = 0;
 
@@ -606,7 +606,7 @@ ITCM_CODE void cpu_reg_write(int address, int data)
         case 0x06: // MCX32-SD 8K bank mapped at 0xC000 (0 = None)
             if (myConfig.machine == MACHINE_MCX32SD)
             {
-                mcx_sd_bank_c000 = data;
+                mcx_sd_bank_c000 = data & 0xF;
                 mem_load_rom(0xc000, MCX32SD+(mcx_sd_bank_c000*0x2000), 0x2000);
             }
             else if (myConfig.machine == MACHINE_MCX128) Memory[address] = (uint8_t)data;
@@ -615,7 +615,7 @@ ITCM_CODE void cpu_reg_write(int address, int data)
         case 0x07: // MCX32-SD 8K bank mapped at 0xE000 (0 = Internal BASIC)
             if (myConfig.machine == MACHINE_MCX32SD)
             {
-                mcx_sd_bank_e000 = data;
+                mcx_sd_bank_e000 = data & 0xF;
                 if (mcx_sd_bank_e000==0) mem_load_rom(0xe000, MC10BASIC, sizeof(MC10BASIC)); // ROM normally runs here
                 else mem_load_rom(0xe000, MCX32SD+(mcx_sd_bank_e000*0x2000), 0x2000);
             }
@@ -661,12 +661,12 @@ ITCM_CODE void cpu_reg_write(int address, int data)
             break;
 
         case 0x1E:
-            mcx128_remap_enabled = 0;
+            mcx_remap_enabled = 0;
             Memory[address] = data;
             break;
 
         case 0x1F:
-            mcx128_remap_enabled = (myConfig.machine == MACHINE_MCX32SD) ? 1:0;
+            mcx_remap_enabled = (myConfig.machine == MACHINE_MCX32SD) ? 1:0;
             Memory[address] = data;
             break;
 
