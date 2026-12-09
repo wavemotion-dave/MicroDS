@@ -304,7 +304,12 @@ void vdg_init(void)
 }
 
 
-
+/*------------------------------------------------
+ * duplicate_screen_buffer_row()
+ *
+ *  Blazing fast ARM copy of 256 bytes when 32-bit aligned...
+ *
+ */
 static inline __attribute__((always_inline)) void duplicate_screen_buffer_row(uint32_t *dst, const uint32_t *src)
 {
     unsigned int count = 8;
@@ -394,77 +399,55 @@ ITCM_CODE void vdg_render(void)
  */
 ITCM_CODE void vdg_render_alpha_semi4(int vdg_mem_base)
 {
-    int         c, row, col, font_row;
-    int         char_index, row_address;
-    uint8_t     bit_pattern;
-    uint8_t     color_set;
-    uint8_t     vdg_control_reg = Memory[0xbfff];
+    u32 *screen_buffer = (u32 *) 0x06000000;
 
-    uint32_t    *screen_buffer = (uint32_t *)0x06000000;
+    const u8 vdg_control_reg = Memory[0xbfff];
+    const u8 color_set = (vdg_control_reg & PIA_COLOR_SET) ? FB_LTORG : FB_LTGRN;
 
-    if ( vdg_control_reg & PIA_COLOR_SET )
-        color_set = FB_LTORG;
-    else
-        color_set = FB_LTGRN;
+    // Text color table chosen once per frame, not per character
+    const u32 *txt_tab = (vdg_control_reg & PIA_COLOR_SET) ? color_translation_32a[color_set]
+                                                           : color_translation_32 [color_set];
 
-    u16 video_memory_mask = 0x4FFF; // Stock MC-10
+    u16 mask = (myConfig.videoMemory == VIDEO_8K) ? 0x7FFF : 0x4FFF;
 
-    if (myConfig.videoMemory == VIDEO_8K)
+    const u8 *ram = mcx128_ram_bank1 ? (u8 *)(MCX128_SHADOW_RAM - 0x4000) : Memory;
+
+    // Per-character decode results, built once per character row
+    const u8  *pat[SCREEN_WIDTH_CHAR];
+    const u32 *tab[SCREEN_WIDTH_CHAR];
+    u8         inv[SCREEN_WIDTH_CHAR];
+
+    for (int row = 0; row < SCREEN_HEIGHT_CHAR; row++)
     {
-        video_memory_mask = 0x7FFF; // Only if we have 8K available...
-    }
+        // The only mask op: once per character row
+        const u8 *src = ram + ((row * SCREEN_WIDTH_CHAR + vdg_mem_base) & mask);
 
-    u8 *Video_RAM = (mcx128_ram_bank1 ? (MCX128_SHADOW_RAM-0x4000) : Memory);
-    for ( row = 0; row < SCREEN_HEIGHT_CHAR; row++ )
-    {
-        row_address = row * SCREEN_WIDTH_CHAR + vdg_mem_base;
-
-        for ( font_row = 0; font_row < FONT_HEIGHT; font_row++ )
+        for (int col = 0; col < SCREEN_WIDTH_CHAR; col++)
         {
-            for ( col = 0; col < SCREEN_WIDTH_CHAR; col++ )
+            u8 c = src[col];
+
+            if (c & CHAR_SEMI_GRAPHICS)
             {
-                c = VDG_MEMORY_READ((col + row_address) & video_memory_mask);
+                pat[col] = semi_graph_4[c & SEMI_GRAPH4_MASK];
+                tab[col] = color_translation_32b[1 + ((c & 0x70) >> 4)];
+                inv[col] = 0x00;
+            }
+            else
+            {
+                pat[col] = font_img5x7[c & ~(CHAR_SEMI_GRAPHICS | CHAR_INVERSE)];
+                tab[col] = txt_tab;
+                inv[col] = (c & CHAR_INVERSE) ? 0xFF : 0x00;
+            }
+        }
 
-                /* Mode dependent initialization
-                 * for text or semigraphics 4:
-                 * - Determine foreground and background colors
-                 * - Character pattern array
-                 * - Character code index to bit pattern array
-                 *
-                 */
-                if ( (uint8_t)c & CHAR_SEMI_GRAPHICS )
-                {
-                    uint8_t fg_color = 1+(((uint8_t)c & 0b01110000) >> 4);
-                    char_index = (int)(((uint8_t) c) & SEMI_GRAPH4_MASK);
-                    bit_pattern = semi_graph_4[char_index][font_row];
-
-                    /* Render a row of pixels directly to the screen buffer - 32-bit speed!
-                     */
-                    *screen_buffer++ = color_translation_32b[fg_color][bit_pattern >> 4];
-                    *screen_buffer++ = color_translation_32b[fg_color][bit_pattern & 0xF];
-                }
-                else
-                {
-                    char_index = (int)(((uint8_t) c) & ~(CHAR_SEMI_GRAPHICS | CHAR_INVERSE));
-                    bit_pattern = font_img5x7[char_index][font_row];
-                    if ( (uint8_t)c & CHAR_INVERSE )
-                    {
-                        bit_pattern = ~bit_pattern;
-                    }
-
-                    /* Render a row of pixels directly to the screen buffer - 32-bit speed!
-                     */
-                     if ( vdg_control_reg & PIA_COLOR_SET )
-                     {
-                        *screen_buffer++ = color_translation_32a[color_set][bit_pattern >> 4];
-                        *screen_buffer++ = color_translation_32a[color_set][bit_pattern & 0xF];
-                     }
-                     else
-                     {
-                        *screen_buffer++ = color_translation_32[color_set][bit_pattern >> 4];
-                        *screen_buffer++ = color_translation_32[color_set][bit_pattern & 0xF];
-                     }
-                }
+        for (int font_row = 0; font_row < FONT_HEIGHT; font_row++)
+        {
+            for (int col = 0; col < SCREEN_WIDTH_CHAR; col++)
+            {
+                u32        bits = pat[col][font_row] ^ inv[col];
+                const u32 *t    = tab[col];
+                *screen_buffer++ = t[bits >> 4];
+                *screen_buffer++ = t[bits & 0x0F];
             }
         }
     }
@@ -749,13 +732,12 @@ ITCM_CODE void vdg_render_color_graph(video_mode_t mode, int vdg_mem_base)
 // --------------------------------------------------------------------------
 // Handler for GRAPHICS_6R with MCX support for color-burst and more memory.
 // The user should have selected the 8K internal RAM or else this won't look
-// quite right!
+// quite right (repeated graphics on lower part of screen).
 // --------------------------------------------------------------------------
 ITCM_CODE void vdg_render_highresolution(video_mode_t mode, int vdg_mem_base)
 {
-    u32 *screen_buffer = (u32 *) 0x06000000;
+    u32 *screen_buffer = (u32 *) 0x06000000;               // Direct LCD render
     int  rows          = resolution[mode][RES_MEM] >> 5;   // 32 bytes per row
-    u8   bDoubleRez    = (resolution[mode][RES_ROW_REP] > 1);
 
     u16 mask = (myConfig.videoMemory == VIDEO_8K) ? 0x7FFF : 0x4FFF;
 
@@ -764,23 +746,25 @@ ITCM_CODE void vdg_render_highresolution(video_mode_t mode, int vdg_mem_base)
 
     while (rows--)
     {
-        const u8 *src = ram + (addr & mask);   // the only mask op: once per row
+        const u16 *hsrc = (const u16 *)(ram + (addr & mask));   // mask once per row
         addr += 32;
 
-        u32 carry = ((src[0] & 0xC0) == 0xC0) ? 0x10 : 0;
+        u32 carry = ((*hsrc & 0xC0) == 0xC0) ? 0x10 : 0;        // first byte (little-endian)
 
-        for (int i = 0; i < 32; i++)
+        for (int i = 0; i < 16; i++) // Two source bytes at a time for a bit of loop unroll...
         {
-            u32 b = *src++;
+            u16 h = *hsrc++;
+            u16 b;
+
+            b = h & 0xFF;
             *screen_buffer++ = color_artifact[carry | (b >> 4)];
             *screen_buffer++ = color_artifact[b & 0x1F];
             carry = (b & 1) << 4;
-        }
 
-        if (bDoubleRez)
-        {
-            memcpy(screen_buffer, screen_buffer - 64, SCREEN_WIDTH_PIX);
-            screen_buffer += 64;
+            b = h >> 8;
+            *screen_buffer++ = color_artifact[carry | (b >> 4)];
+            *screen_buffer++ = color_artifact[b & 0x1F];
+            carry = (b & 1) << 4;
         }
     }
 }
