@@ -21,11 +21,12 @@ Features :
 -----------------------
 * Tandy MicroColor Computer MC-10 emulation with solid MC6803 CPU core.
 * 4K Internal RAM + 16K External Expansion RAM for 20K total (+128 byte CPU RAM).
+* Optional 8K Internal RAM to allow rendering of CG6/RG6 video modes.
 * Optional memory expansion to 32K in machine configuration.
 * Optional emulation of the MCX-128 peripheral with MCXBASIC 2.1
 * Optional emulation of the MCX32-SD peripheral with MCXBASIC 3.1 and SD file support.
 * Optional Alice 4K emulation with RAM expansion (total of 20K RAM) and loading of .k7 files.
-* Cassette (.C10) support for loading games and programs. For the MCX32-SD, loading .BIN is also allowed.
+* Cassette (.C10) support for loading games and programs. For the MCX32-SD, loading .BIN and .BAS is also allowed.
 * Save/Load Game State (one slot).
 * Favorites system - press SELECT when viewing game titles to mark as Like (yellow heart) or Love (red heart).
 * CPU Speed overclock up to 130% to speed up some of the older BASIC programs.
@@ -210,6 +211,11 @@ And then move the soundbank.h file to the arm9/sources directory
 
 Versions :
 -----------------------
+V1.3a: 09-Dec-2026 by wavemotion-dave
+* MCX32-SD memory relocation of BASIC vars at $4200-$43FF now supported - Star Raiders should load and run.
+* Improved rendering speed of all VDG modes to help compensate for the increased memory complexity.
+* Minor refactors and cleanup as time permitted.
+
 V1.3: 06-Dec-2026 by wavemotion-dave
 * New progress bar on tape load (small red bar under the tape as games load).
 * Improved MC-10 beeper audio quality. Timestamp toggles per scanline and box-filter to fix jitter and polarity glitches.

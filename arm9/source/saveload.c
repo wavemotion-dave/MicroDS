@@ -28,7 +28,7 @@
 
 #include "lzav.h"
 
-#define MICRO_SAVE_VER   0x0009     // Change this if the basic format of the .SAV file changes. Invalidates older .sav files.
+#define MICRO_SAVE_VER   0x000B     // Change this if the basic format of the .SAV file changes. Invalidates older .sav files.
 
 char szLoadFile[MAX_FILENAME_LEN+1];
 char tmpStr[34];
@@ -125,6 +125,7 @@ void MicroSaveState()
     if (retVal) retVal = fwrite(&mcx_sd_bank_c000,        sizeof(mcx_sd_bank_c000),     1, handle);
     if (retVal) retVal = fwrite(&mcx_sd_bank_e000,        sizeof(mcx_sd_bank_e000),     1, handle);
     if (retVal) retVal = fwrite(&mcx_remap_enabled,       sizeof(mcx_remap_enabled),    1, handle);
+    if (retVal) retVal = fwrite(&mcx_control_status,      sizeof(mcx_control_status),   1, handle);    
     if (retVal) retVal = fwrite(&tcsr_armed,              sizeof(tcsr_armed),           1, handle);
     if (retVal) retVal = fwrite(beeper_cyc,               sizeof(beeper_cyc),           1, handle);
     if (retVal) retVal = fwrite(&beeper_cnt,              sizeof(beeper_cnt),           1, handle);
@@ -275,6 +276,7 @@ void MicroLoadState()
         if (retVal) retVal = fread(&mcx_sd_bank_c000,        sizeof(mcx_sd_bank_c000),     1, handle);
         if (retVal) retVal = fread(&mcx_sd_bank_e000,        sizeof(mcx_sd_bank_e000),     1, handle);
         if (retVal) retVal = fread(&mcx_remap_enabled,       sizeof(mcx_remap_enabled),    1, handle);
+        if (retVal) retVal = fread(&mcx_control_status,      sizeof(mcx_control_status),   1, handle);
         if (retVal) retVal = fread(&tcsr_armed,              sizeof(tcsr_armed),           1, handle);
         if (retVal) retVal = fread(beeper_cyc,               sizeof(beeper_cyc),           1, handle);
         if (retVal) retVal = fread(&beeper_cnt,              sizeof(beeper_cnt),           1, handle);

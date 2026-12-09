@@ -845,7 +845,7 @@ void SetDefaultGameConfig(void)
     myConfig.autoLoad    = tape_guess_type();           // Default is to to auto-load games - try to autodetect
     myConfig.videoMemory = VIDEO_4K;                    // Default is 4K of Video Memory
     myConfig.gameSpeed   = 0;                           // Default is 100% game speed
-    myConfig.reserved1   = 0;
+    myConfig.allowRemap  = 0;
     myConfig.reserved2   = 0;
     myConfig.reserved3   = 0;
     myConfig.reserved4   = 0;
@@ -935,6 +935,16 @@ void SetDefaultGameConfig(void)
     {
         myConfig.machine = MACHINE_MCX32SD; // Must be MCX32-SD
         myConfig.videoMemory = VIDEO_8K;
+    }
+    if (strcasecmp(initial_file, "STARSD.C10") == 0)
+    {
+        myConfig.machine = MACHINE_MCX32SD; // Must be MCX32-SD
+        myConfig.allowRemap = 1;
+    }
+    if (strcasecmp(initial_file, "STARSDB.C10") == 0)
+    {
+        myConfig.machine = MACHINE_MCX32SD; // Must be MCX32-SD
+        myConfig.allowRemap = 1;
     }
     if (strcasecmp(initial_file, "GEODE.BIN") == 0)
     {
@@ -1066,7 +1076,8 @@ const struct options_t Option_Table[2][20] =
     {
         {"MACHINE",        {"MC10 (20K RAM)", "MC10 (32K RAM)", "ALICE (20K)", "MCX-128", "MCX32-SD"},  &myConfig.machine,           5},
         {"VIDEO MEM",      {"4K (STANDARD)", "8K (MODIFIED)"},                                          &myConfig.videoMemory,       2},
-        {"AUTO LOAD",      {"NO", "CLOAD [RUN]", "CLOADM [EXEC]", "RUNM [FILENAME]"},                   &myConfig.autoLoad,          4},
+        {"MCX32 REMAP",    {"NOT ALLOWED", "ALLOWED"},                                                  &myConfig.allowRemap,        2},
+        {"AUTO LOAD",      {"NO", "CLOAD [RUN]", "CLOADM [EXEC]", "RUNM[FILENAME]"},                    &myConfig.autoLoad,          4},
         {"GAME SPEED",     {"100%", "110%", "120%", "130%", "90%", "80%"},                              &myConfig.gameSpeed,         6},
         {"NDS D-PAD",      {"NORMAL", "SLIDE-N-GLIDE", "DIAGONALS"},                                    &myConfig.dpad,              3},
         {NULL,             {"",      ""},                                                               NULL,                        1},
@@ -1646,7 +1657,7 @@ void MicroDSChangeOptions(void)
 //*****************************************************************************
 // Displays a message on the screen
 //*****************************************************************************
-ITCM_CODE void DSPrint(int iX,int iY,int iScr,char *szMessage)
+void DSPrint(int iX,int iY,int iScr,char *szMessage)
 {
   u16 *pusScreen,*pusMap;
   u16 usCharac;

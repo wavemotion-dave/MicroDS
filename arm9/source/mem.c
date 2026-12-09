@@ -35,7 +35,7 @@ uint8_t  Memory[MEMORY_SIZE] __attribute__((aligned(8)));                       
 uint8_t  MCX128_SHADOW_RAM[MCX128_SHADOW_RAM_SIZE] __attribute__((aligned(8))); // MC-10 RAM hidden while P1 selects bank 1 for the MCX-128 expansion
 uint8_t  *Memory_MCX128;                                                        // The 128K of MCX-128 backing RAM (on DSi this will be NWRAM else heap)
 
-uint32_t io_start             __attribute__((section(".dtcm"))) = 0x9000;   // Will be moved up closer to BFFF to allow for more RAM expansion on MCX machines
+uint16_t io_start             __attribute__((section(".dtcm"))) = 0x9000;   // Will be moved up closer to BFFF to allow for more RAM expansion on MCX machines
 uint8_t  counter_read_latch   __attribute__((section(".dtcm"))) = 0x00;     // Reading the high-byte of the Timer-Counter latches the low byte
 
 uint8_t mcx128_ram_bank0      __attribute__((section(".dtcm"))) = 0x00;     // For management of MCX RAM banking
@@ -45,8 +45,9 @@ uint8_t mcx128_rom_bank       __attribute__((section(".dtcm"))) = 0x00;     // F
 uint8_t mcx_sd_bank_c000      __attribute__((section(".dtcm"))) = 0x00;     // For management of MCX32-SD ROM banking
 uint8_t mcx_sd_bank_e000      __attribute__((section(".dtcm"))) = 0x00;     // For management of MCX32-SD ROM banking
 
-uint8_t mcx_remap_enabled     __attribute__((section(".dtcm"))) = 0;        // For MCX32-SD remap of BASIC vars
+uint8_t mcx_remap_enabled     __attribute__((section(".dtcm"))) = 0;        // MCX32-SD: $4200-$43FF reads from $0200-$03FF
 uint8_t tcsr_armed            __attribute__((section(".dtcm"))) = 0;        // Flags (OCF/TOF) that were set when TCSR was last read
+uint8_t mcx_control_status    __attribute__((section(".dtcm"))) = 0;        // MCX32-SD status/control register (not yet fully emulated)
 
 u8 beeper_cyc[BEEP_MAX] __attribute__((section(".dtcm")));
 u8 beeper_cnt   __attribute__((section(".dtcm"))) = 0;
@@ -193,7 +194,7 @@ void mem_init(void)
     }
     else if (myConfig.machine == MACHINE_MCX32SD)
     {
-        io_start = 0xB000;
+        io_start = 0xB000;  // Technically 0xB800 with deadspace below, but nothing well-behaved should care
     }
     else if (myConfig.machine == MACHINE_32K)
     {
@@ -214,10 +215,25 @@ void mem_init(void)
     counter_read_latch = 0x00;
 
     mcx_remap_enabled = 0;
+    mcx_control_status = 0;
 
     tcsr_armed = 0;
 
     mcx32_sd_reset();
+}
+
+
+// ------------------------------------------------------------------------
+// For the MCX32-SD, there is a remap area at $4200-$43FF that is shifted
+// down to $200-$3FF. This cause the reads to fetch from $200-$3FF but 
+// writes go to both $4200-$43FF as well as $200-$3FF.
+// ------------------------------------------------------------------------
+void mcx32_sd_set_remap(uint8_t enabled)
+{
+    if (myConfig.allowRemap)
+    {
+        mcx_remap_enabled = (myConfig.machine == MACHINE_MCX32SD && enabled) ? 1 : 0;
+    }
 }
 
 
@@ -289,61 +305,82 @@ ITCM_CODE uint8_t read_kbd_hi(void)
 // that is normally unmapped. This generally returns the low
 // byte of the address so accessed - essentially a floating bus.
 // --------------------------------------------------------------
-ITCM_CODE uint8_t read_mem_slow(int address)
+__attribute__((noinline)) ITCM_CODE uint8_t read_mem_slow(int address)
 {
-    // -----------------------------------------------------
-    // We allow any reads from the MCX-equipped machines...
-    // -----------------------------------------------------
-    if (myConfig.machine == MACHINE_MCX128 || myConfig.machine == MACHINE_MCX32SD)
+    if ((address & 0xFE00) == 0x4200) // Potentially in the remap area...
     {
-        return Memory[address];
+        if (mcx_remap_enabled) return Memory[address & 0x3FF];
     }
-
-    return (address & 0xFF); // Floating bus...
+    
+    if ((address >= 0x100 && address < 0x2000) && ((myConfig.machine != MACHINE_MCX128 && myConfig.machine != MACHINE_MCX32SD)))
+    {
+        return address & 0xFF; // Floating bus
+    }
+    
+    return Memory[address]; // Otherwise return the memory contents
 }
 
 
-// ----------------------------------------------------------------------------
-// This is called whenever unmapped memory is written to. Peripherals such
-// as the MCX might map RAM into these nooks-and-crannies in the MC-10 system.
-// ----------------------------------------------------------------------------
-ITCM_CODE void write_mem_slow(int address, int data)
+// ------------------------------------------------------------------------
+// This is called whenever non zero-page memory is written to sort out if
+// the area is actually writable. It's kept in ITCM but not inlined as the
+// CPU core will expand past the ITCM limits if this is inlined... 
+// ------------------------------------------------------------------------
+__attribute__((noinline)) ITCM_CODE void write_mem_slow(int address, int data)
 {
-    if (myConfig.machine == MACHINE_MCX128 || myConfig.machine == MACHINE_MCX32SD)
+    if (address >= 0x4000 && address < io_start)
     {
-        if (myConfig.machine == MACHINE_MCX128)
+        Memory[address] = (uint8_t)data;
+        if ((address & 0xFE00) == 0x4200)
         {
-            if (address >= 0xC000) // In the 'ROM' area?
+            if (mcx_remap_enabled)
             {
-                // Writes always reach the MCX-128 backing RAM
-                uint8_t bank = (address >= 0xFF00) ? 0 : mcx128_ram_bank0;
-                MCX128_RAM[(bank * 0x10000) + address] = (uint8_t)data;
+                Memory[address & 0x3FF] = (uint8_t)data;
+            }
+        }
+    }
+    else if (address >= io_start && address <= 0xbfff)
+    {
+        io_write(address, data);
+    }
+    else // Check the MCX machines...
+    {
+        if (myConfig.machine == MACHINE_MCX128 || myConfig.machine == MACHINE_MCX32SD)
+        {
+            if (myConfig.machine == MACHINE_MCX128)
+            {
+                if (address >= 0xC000) // In the 'ROM' area?
+                {
+                    // Writes always reach the MCX-128 backing RAM
+                    uint8_t bank = (address >= 0xFF00) ? 0 : mcx128_ram_bank0;
+                    MCX128_RAM[(bank * 0x10000) + address] = (uint8_t)data;
 
-                // MCX-128 might have RAM in one or both upper 8K banks...
-                if (mcx128_rom_bank == 3 ||
-                    ((mcx128_rom_bank == 1 || mcx128_rom_bank == 2) && address < 0xE000))
+                    // MCX-128 might have RAM in one or both upper 8K banks...
+                    if (mcx128_rom_bank == 3 ||
+                        ((mcx128_rom_bank == 1 || mcx128_rom_bank == 2) && address < 0xE000))
+                    {
+                        Memory[address] = (uint8_t)data;
+                    }
+                    // Otherwise we have ROM here so don't update main memory...
+                }
+                else // On the MCX-128, we allow the write pretty much anywhere else...
                 {
                     Memory[address] = (uint8_t)data;
                 }
-                // Otherwise we have ROM here so don't update main memory...
             }
-            else // On the MCX-128, we allow the write pretty much anywhere else...
+            else // For MCX32-SD
             {
-                Memory[address] = (uint8_t)data;
+                // ------------------------------------------------------------------
+                // These ranges are writable for 32K:  $0020-$1FFF, $5000-$AFFF
+                // The main mem_write() routine already handled < $80 and $4000-IO
+                // start so all we have to allow here is any address below $2000
+                // ------------------------------------------------------------------
+                if (address <= 0x1FFF)
+                {
+                    Memory[address] = data;
+                }
             }
-        }
-        else // For MCX32-SD
-        {
-            // ------------------------------------------------------------------
-            // These ranges are writable for 32K:  $0020-$1FFF, $5000-$AFFF
-            // The main mem_write() routine already handled < $80 and $4000-IO
-            // start so all we have to allow here is any address below $2000
-            // ------------------------------------------------------------------
-            if (address <= 0x1FFF)
-            {
-                Memory[address] = data;
-            }
-        }
+        }    
     }
 }
 
@@ -351,7 +388,7 @@ ITCM_CODE void write_mem_slow(int address, int data)
 // The MCX-128 allows different chunks of memory to be made available in the
 // 0xC000-0xFFFF memory area. By default, the 16K MCXBASIC 2.1 is resident.
 // ----------------------------------------------------------------------------
-void mcx128_sync_memory_map(void)
+__attribute__((noinline)) void mcx128_sync_memory_map(void)
 {
     uint32_t bank_offset = mcx128_ram_bank0 * 0x10000;
 
@@ -503,7 +540,7 @@ __attribute__((noinline)) void mcx128_io_write(int address, int data)
     }
 }
 
-uint8_t mcx128_io_read(int address)
+uint8_t io_read(int address)
 {
     if (myConfig.machine == MACHINE_MCX128)
     {
@@ -584,23 +621,24 @@ ITCM_CODE void io_write(int address, int data)
 // 12 Serial receive register
 // 13 Serial transmit register
 // 14 RAM control register
-// 15-1F Reserved
+// 15-1F Reserved (MCX128 and MCX32-SD use some of these)
 // =========================================================
 
 ITCM_CODE void cpu_reg_write(int address, int data)
 {
     if (address > 0x1F) write_mem_slow(address, data);
+    
+    Memory[address] = data;
+
 
     switch (address)
     {
         case 0x04: // MCX32-SD SD-card controller control
             if (myConfig.machine == MACHINE_MCX32SD) mcx32_sd_control_write((uint8_t)data);
-            else Memory[address] = (uint8_t)data;
             break;
 
         case 0x05: // MCX32-SD SD-card controller data
             if (myConfig.machine == MACHINE_MCX32SD) mcx32_sd_data_write((uint8_t)data);
-            else Memory[address] = (uint8_t)data;
             break;
 
         case 0x06: // MCX32-SD 8K bank mapped at 0xC000 (0 = None)
@@ -619,7 +657,6 @@ ITCM_CODE void cpu_reg_write(int address, int data)
                 if (mcx_sd_bank_e000==0) mem_load_rom(0xe000, MC10BASIC, sizeof(MC10BASIC)); // ROM normally runs here
                 else mem_load_rom(0xe000, MCX32SD+(mcx_sd_bank_e000*0x2000), 0x2000);
             }
-            else if (myConfig.machine == MACHINE_MCX128) Memory[address] = (uint8_t)data;
             break;
 
         case 0x08:  // Timer Control (only bits 0-4 writeable)
@@ -642,7 +679,6 @@ ITCM_CODE void cpu_reg_write(int address, int data)
             }
             cpu.compare &= 0x00FF;
             cpu.compare |= (uint16_t)data << 8;
-            Memory[address] = data;
             break;
 
         case 0x0C:  // Compare Low Byte
@@ -653,25 +689,22 @@ ITCM_CODE void cpu_reg_write(int address, int data)
             }
             cpu.compare &= 0xFF00;
             cpu.compare |= data;
-            Memory[address] = data;
+            break;
+            
+        case 0x0F: // Not yet fully emulated
+            mcx_control_status = data;
             break;
 
         case 0x14:  // MCX-128 RAM Control Register
             // Direct Page RAM map not yet modeled... nothing known uses it...
             break;
 
-        case 0x1E:
-            mcx_remap_enabled = 0;
-            Memory[address] = data;
+        case 0x1E:  // MCX32-SD disable remap of $4200 area
+            mcx32_sd_set_remap(0);
             break;
 
-        case 0x1F:
-            mcx_remap_enabled = (myConfig.machine == MACHINE_MCX32SD) ? 1:0;
-            Memory[address] = data;
-            break;
-
-        default:
-            Memory[address] = data;
+        case 0x1F:  // MCX32-SD enable remap of $4200 area
+            mcx32_sd_set_remap(1);
             break;
     }
 }

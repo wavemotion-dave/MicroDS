@@ -107,7 +107,7 @@ struct __attribute__((__packed__)) Config_t
     u8  gameSpeed;
     u8  videoMemory;
     u8  dpad;
-    u8  reserved1;
+    u8  allowRemap;
     u8  reserved2;
     u8  reserved3;
     u8  reserved4;

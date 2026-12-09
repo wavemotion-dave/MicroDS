@@ -19,7 +19,8 @@
 #include    "MicroUtils.h"
 
 // For the MCX-128, we might need to redirect to the other shadow bank...
-#define VDG_MEMORY_READ(address) Video_RAM[(address)];
+#define VDG_MEMORY_READ(address) Video_RAM[(address)]
+#define VDG_MEMORY_READ16(address) ((uint16_t*)Video_RAM)[(address)]
 
 /* -----------------------------------------
    Module functions
@@ -96,16 +97,17 @@ uint16_t colors16[] __attribute__((section(".dtcm"))) = {
         (FB_ORANGE<<8)  | FB_ORANGE,
 };
 
-uint32_t color_translation_32[16][16]  __attribute__((section(".dtcm"))) = {0};
-uint32_t color_translation_32a[16][16] __attribute__((section(".dtcm"))) = {0};
-uint32_t color_translation_32b[16][16] __attribute__((section(".dtcm"))) = {0};
+uint32_t color_translation_32[16][16]   __attribute__((section(".dtcm"))) = {0};
+uint32_t color_translation_32a[16][16]  __attribute__((section(".dtcm"))) = {0};
+uint32_t color_translation_32b[16][16]  __attribute__((section(".dtcm"))) = {0};
 
-uint32_t color_artifact_mono_0[16]    __attribute__((section(".dtcm"))) = {0};
-uint32_t color_artifact_mono_1[16]    __attribute__((section(".dtcm"))) = {0};
+uint32_t color_artifact_mono_0[16]      __attribute__((section(".dtcm"))) = {0};
+uint32_t color_artifact_mono_1[16]      __attribute__((section(".dtcm"))) = {0};
 
-uint32_t color_artifact_0[16]       __attribute__((section(".dtcm"))) = {0};
-uint32_t color_artifact_1[16]       __attribute__((section(".dtcm"))) = {0};
+uint32_t color_artifact_0[16]           __attribute__((section(".dtcm"))) = {0};
+uint32_t color_artifact_1[16]           __attribute__((section(".dtcm"))) = {0};
 
+uint32_t color_artifact[32]             __attribute__((section(".dtcm"))) = {0};
 
 /*------------------------------------------------
  * vdg_init()
@@ -295,7 +297,33 @@ void vdg_init(void)
 
         color_artifact_1[pixels_byte] = (buf[3] << 24) | (buf[2] << 16) | (buf[1] << 8) | (buf[0] << 0);
     }
+    
+    // And finally the combined table for high resolution render...
+    memcpy(&color_artifact[0],  color_artifact_0, 16*4);
+    memcpy(&color_artifact[16], color_artifact_1, 16*4);    
 }
+
+
+
+static inline __attribute__((always_inline)) void duplicate_screen_buffer_row(uint32_t *dst, const uint32_t *src)
+{
+    unsigned int count = 8;
+
+    do
+    {
+        asm volatile(
+            "ldmia %0!, {r2-r5}\n"
+            "stmia %1!, {r2-r5}\n"
+            "ldmia %0!, {r2-r5}\n"
+            "stmia %1!, {r2-r5}\n"
+            : "+r"(src), "+r"(dst)
+            :
+            : "r2", "r3", "r4", "r5", "memory"
+        );
+
+    } while (--count);
+}
+
 
 /*------------------------------------------------
  * vdg_render()
@@ -549,7 +577,7 @@ ITCM_CODE void vdg_render_resl_graph(video_mode_t mode, int vdg_mem_base)
     int         video_mem, row_rep;
     uint8_t     pixels_byte, fg_color, pixel;
     uint8_t    *screen_buffer;
-    uint8_t     pixel_row[SCREEN_WIDTH_PIX+16];
+    uint8_t     pixel_row[SCREEN_WIDTH_PIX+16] __attribute((aligned(4)));
 
     screen_buffer = (uint8_t *) (0x06000000);
 
@@ -609,7 +637,7 @@ ITCM_CODE void vdg_render_resl_graph(video_mode_t mode, int vdg_mem_base)
         {
             for ( i = 0; i < row_rep; i++ )
             {
-                memcpy(screen_buffer, pixel_row, SCREEN_WIDTH_PIX);
+                duplicate_screen_buffer_row((uint32_t*)screen_buffer, (uint32_t*)pixel_row);
                 screen_buffer += SCREEN_WIDTH_PIX;
             }
 
@@ -636,7 +664,7 @@ ITCM_CODE void vdg_render_color_graph(video_mode_t mode, int vdg_mem_base)
     uint8_t     color_set;
     uint8_t     pixels_byte;
     uint8_t    *screen_buffer;
-    uint8_t     pixel_row[SCREEN_WIDTH_PIX+16];
+    uint8_t     pixel_row[SCREEN_WIDTH_PIX+16] __attribute((aligned(4)));
 
     screen_buffer = (uint8_t *) (0x06000000);
 
@@ -655,13 +683,13 @@ ITCM_CODE void vdg_render_color_graph(video_mode_t mode, int vdg_mem_base)
         video_memory_mask = 0x7FFF; // Only if we have 8K available...
     }
 
-    u8 *Video_RAM = (mcx128_ram_bank1 ? (MCX128_SHADOW_RAM-0x4000) : Memory);
+    u8 *Video_RAM = (mcx128_ram_bank1 ? (MCX128_SHADOW_RAM) : (Memory + vdg_mem_base));
     if ( mode == GRAPHICS_1C )
     {
         uint16_t *pixRowPtr = (uint16_t *)pixel_row;
         for ( vdg_mem_offset = 0; vdg_mem_offset < video_mem; vdg_mem_offset++)
         {
-            pixels_byte = VDG_MEMORY_READ((vdg_mem_offset + vdg_mem_base) & video_memory_mask);
+            pixels_byte = VDG_MEMORY_READ(vdg_mem_offset & video_memory_mask);
 
             *pixRowPtr++ = colors16[((pixels_byte >> 6) & 0x03) | color_set];
             *pixRowPtr++ = colors16[((pixels_byte >> 6) & 0x03) | color_set];
@@ -679,7 +707,7 @@ ITCM_CODE void vdg_render_color_graph(video_mode_t mode, int vdg_mem_base)
             {
                 for ( i = 0; i < row_rep; i++ )
                 {
-                    memcpy(screen_buffer, pixel_row, SCREEN_WIDTH_PIX);
+                    duplicate_screen_buffer_row((uint32_t*)screen_buffer, (uint32_t*)pixel_row);
                     screen_buffer += SCREEN_WIDTH_PIX;
                 }
 
@@ -690,20 +718,25 @@ ITCM_CODE void vdg_render_color_graph(video_mode_t mode, int vdg_mem_base)
     else // Graphics 2C, 3C and 6C
     {
         uint16_t *pixRowPtr = (uint16_t *)pixel_row;
-        for ( vdg_mem_offset = 0; vdg_mem_offset < video_mem; vdg_mem_offset++)
+        for ( vdg_mem_offset = 0; vdg_mem_offset < (video_mem>>1); vdg_mem_offset++)
         {
-            pixels_byte = VDG_MEMORY_READ((vdg_mem_offset + vdg_mem_base) & video_memory_mask);
+            uint16_t pixels_word = VDG_MEMORY_READ16(vdg_mem_offset & video_memory_mask);
 
-            *pixRowPtr++ = colors16[((pixels_byte >> 6) & 0x03) | color_set];
-            *pixRowPtr++ = colors16[((pixels_byte >> 4) & 0x03) | color_set];
-            *pixRowPtr++ = colors16[((pixels_byte >> 2) & 0x03) | color_set];
-            *pixRowPtr++ = colors16[((pixels_byte     ) & 0x03) | color_set];
+            *pixRowPtr++ = colors16[((pixels_word >> 6) & 0x03) | color_set];
+            *pixRowPtr++ = colors16[((pixels_word >> 4) & 0x03) | color_set];
+            *pixRowPtr++ = colors16[((pixels_word >> 2) & 0x03) | color_set];
+            *pixRowPtr++ = colors16[((pixels_word     ) & 0x03) | color_set];
+
+            *pixRowPtr++ = colors16[((pixels_word >> 14) & 0x03) | color_set];
+            *pixRowPtr++ = colors16[((pixels_word >> 12) & 0x03) | color_set];
+            *pixRowPtr++ = colors16[((pixels_word >> 10) & 0x03) | color_set];
+            *pixRowPtr++ = colors16[((pixels_word >>  8) & 0x03) | color_set];
 
             if ( pixRowPtr >= (uint16_t *)(pixel_row+SCREEN_WIDTH_PIX) )
             {
                 for ( i = 0; i < row_rep; i++ )
                 {
-                    memcpy(screen_buffer, pixel_row, SCREEN_WIDTH_PIX);
+                    duplicate_screen_buffer_row((uint32_t*)screen_buffer, (uint32_t*)pixel_row);
                     screen_buffer += SCREEN_WIDTH_PIX;
                 }
 
@@ -720,63 +753,34 @@ ITCM_CODE void vdg_render_color_graph(video_mode_t mode, int vdg_mem_base)
 // --------------------------------------------------------------------------
 ITCM_CODE void vdg_render_highresolution(video_mode_t mode, int vdg_mem_base)
 {
-    int         vdg_mem_offset;
-    int         video_mem;
-    uint8_t     pixels_byte;
-    uint32_t   *screen_buffer;
-    uint8_t     last_pixel = FB_BLACK;
-    int         pix_char = 0;
+    u32 *screen_buffer = (u32 *) 0x06000000;
+    int  rows          = resolution[mode][RES_MEM] >> 5;   // 32 bytes per row
+    u8   bDoubleRez    = (resolution[mode][RES_ROW_REP] > 1);
 
-    screen_buffer = (uint32_t *) (0x06000000);
+    u16 mask = (myConfig.videoMemory == VIDEO_8K) ? 0x7FFF : 0x4FFF;
 
-    video_mem = resolution[mode][RES_MEM];
-    uint8_t bDoubleRez = ((resolution[mode][RES_ROW_REP]) > 1) ? 1:0;
+    const u8 *ram  = mcx128_ram_bank1 ? (u8 *)MCX128_SHADOW_RAM : Memory;
+    u32       addr = mcx128_ram_bank1 ? 0 : vdg_mem_base;
 
-    last_pixel = ((Memory[vdg_mem_base] & 0xC0) == 0xC0) ? FB_BUFF : FB_BLACK;
-
-    u16 video_memory_mask = 0x4FFF; // Stock MC-10
-
-    if (myConfig.videoMemory == VIDEO_8K)
+    while (rows--)
     {
-        video_memory_mask = 0x7FFF; // Only if we have 8K available...
-    }
+        const u8 *src = ram + (addr & mask);   // the only mask op: once per row
+        addr += 32;
 
-    u8 *Video_RAM = (mcx128_ram_bank1 ? (MCX128_SHADOW_RAM-0x4000) : Memory);
+        u32 carry = ((src[0] & 0xC0) == 0xC0) ? 0x10 : 0;
 
-    for ( vdg_mem_offset = 0; vdg_mem_offset < video_mem; vdg_mem_offset++)
-    {
-        pixels_byte = VDG_MEMORY_READ((vdg_mem_offset + vdg_mem_base) & video_memory_mask);
-
-        if (last_pixel)
+        for (int i = 0; i < 32; i++)
         {
-            *screen_buffer++ = color_artifact_1[(pixels_byte>>4) & 0x0F];
-        }
-        else
-        {
-            *screen_buffer++ = color_artifact_0[(pixels_byte>>4) & 0x0F];
+            u32 b = *src++;
+            *screen_buffer++ = color_artifact[carry | (b >> 4)];
+            *screen_buffer++ = color_artifact[b & 0x1F];
+            carry = (b & 1) << 4;
         }
 
-        if (pixels_byte & 0x10)
+        if (bDoubleRez)
         {
-            *screen_buffer++ = color_artifact_1[pixels_byte & 0x0F];
-        }
-        else
-        {
-            *screen_buffer++ = color_artifact_0[pixels_byte & 0x0F];
-        }
-
-        last_pixel = (pixels_byte & 1) ? FB_BUFF : FB_BLACK;
-
-        // Check if full line rendered... 32 chars (256 pixels)
-        if (++pix_char & 0x20)
-        {
-            pix_char = 0;
-            if (bDoubleRez)
-            {
-                memcpy(screen_buffer, screen_buffer-64, SCREEN_WIDTH_PIX);
-                screen_buffer += 64;
-            }
-            last_pixel = ((Memory[vdg_mem_offset + vdg_mem_base + 1] & 0xC0) == 0xC0) ? FB_BUFF : FB_BLACK;
+            memcpy(screen_buffer, screen_buffer - 64, SCREEN_WIDTH_PIX);
+            screen_buffer += 64;
         }
     }
 }
